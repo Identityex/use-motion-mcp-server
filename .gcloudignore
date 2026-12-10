@@ -1,0 +1,20 @@
+# Files gcloud leaves out when it uploads this folder to Cloud Build
+# (`gcloud run deploy --source .`). The Dockerfile builds from what remains.
+.gcloudignore
+.git
+.gitignore
+#!include:.gitignore
+
+# Never upload local secrets or your local Motion data
+.env*
+.claude/
+
+# Not needed to build the image
+node_modules/
+dist/
+coverage/
+__tests__/
+docker/
+docker-compose*.yml
+Dockerfile.dev
+claude_desktop_config.json

@@ -255,6 +255,12 @@ Set `MCP_TRANSPORT=http` to serve MCP over Streamable HTTP at `/mcp`, so Claude 
 
 See [docs/deploy-cloud-run.md](docs/deploy-cloud-run.md) for how it works, the trade-offs, and step-by-step Google Cloud Run deployment with Secret Manager.
 
+To deploy to Google Cloud Run in one go, run this on your computer with `gcloud` signed in. It asks for your Motion API key and a sign-in password (hidden), stores them in Secret Manager, deploys, and prints the connector address:
+
+```bash
+PROJECT_ID=your-project-id ./scripts/deploy-cloud-run.sh
+```
+
 ## Docker Deployment
 
 ### Build and Run
