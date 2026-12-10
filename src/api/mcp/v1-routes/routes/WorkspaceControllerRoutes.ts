@@ -39,8 +39,8 @@ export interface WorkspaceController {
  * MCP tool names for Workspace
  */
 export const WorkspaceToolNames = {
-  listWorkspaces: 'motion.workspace.list',
-  setDefaultWorkspace: 'motion.workspace.set_default',
-  getWorkspaceSettings: 'motion.workspace.get_settings',
-  updateWorkspaceSettings: 'motion.workspace.update_settings',
+  listWorkspaces: 'motion_workspace_list',
+  setDefaultWorkspace: 'motion_workspace_set_default',
+  getWorkspaceSettings: 'motion_workspace_get_settings',
+  updateWorkspaceSettings: 'motion_workspace_update_settings',
 } as const;

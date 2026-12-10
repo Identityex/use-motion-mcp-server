@@ -42,8 +42,8 @@ export interface ProjectController {
  * MCP tool names for Project
  */
 export const ProjectToolNames = {
-  listProjects: 'motion.project.list',
-  createProject: 'motion.project.create',
-  bindProject: 'motion.project.bind',
-  syncProject: 'motion.project.sync',
+  listProjects: 'motion_project_list',
+  createProject: 'motion_project_create',
+  bindProject: 'motion_project_bind',
+  syncProject: 'motion_project_sync',
 } as const;

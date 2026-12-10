@@ -358,7 +358,7 @@ components:
               enum: [openai, anthropic, mock]
 
 paths:
-  /tools/motion.project.list:
+  /tools/motion_project_list:
     post:
       summary: List all projects with pagination
       operationId: listProjects
@@ -381,7 +381,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/MCPToolResponse'
 
-  /tools/motion.project.create:
+  /tools/motion_project_create:
     post:
       summary: Create a new project
       operationId: createProject
@@ -405,7 +405,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/MCPToolResponse'
 
-  /tools/motion.project.bind:
+  /tools/motion_project_bind:
     post:
       summary: Bind project to local storage
       operationId: bindProject
@@ -429,7 +429,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/MCPToolResponse'
 
-  /tools/motion.project.sync:
+  /tools/motion_project_sync:
     post:
       summary: Sync project with Motion
       operationId: syncProject
@@ -453,7 +453,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/MCPToolResponse'
 
-  /tools/motion.task.create:
+  /tools/motion_task_create:
     post:
       summary: Create a new task
       operationId: createTask
@@ -477,7 +477,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/MCPToolResponse'
 
-  /tools/motion.task.batch_create:
+  /tools/motion_task_batch_create:
     post:
       summary: Create multiple tasks from goals
       operationId: batchCreateTasks
@@ -501,7 +501,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/MCPToolResponse'
 
-  /tools/motion.task.list:
+  /tools/motion_task_list:
     post:
       summary: List and filter tasks
       operationId: listTasks
@@ -524,7 +524,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/MCPToolResponse'
 
-  /tools/motion.task.search:
+  /tools/motion_task_search:
     post:
       summary: Search tasks in local storage
       operationId: searchTasks
@@ -548,7 +548,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/MCPToolResponse'
 
-  /tools/motion.task.update:
+  /tools/motion_task_update:
     post:
       summary: Update task properties
       operationId: updateTask
@@ -572,7 +572,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/MCPToolResponse'
 
-  /tools/motion.task.complete:
+  /tools/motion_task_complete:
     post:
       summary: Mark tasks as completed
       operationId: completeTask
@@ -596,7 +596,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/MCPToolResponse'
 
-  /tools/motion.task.move:
+  /tools/motion_task_move:
     post:
       summary: Move task to different project
       operationId: moveTask
@@ -620,7 +620,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/MCPToolResponse'
 
-  /tools/motion.task.enrich:
+  /tools/motion_task_enrich:
     post:
       summary: AI-enhance task descriptions
       operationId: enrichTask
@@ -644,7 +644,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/MCPToolResponse'
 
-  /tools/motion.task.analyze:
+  /tools/motion_task_analyze:
     post:
       summary: Analyze task complexity
       operationId: analyzeTask
@@ -668,7 +668,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/MCPToolResponse'
 
-  /tools/motion.workflow.plan:
+  /tools/motion_workflow_plan:
     post:
       summary: Generate comprehensive plans
       operationId: planWorkflow
@@ -692,7 +692,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/MCPToolResponse'
 
-  /tools/motion.sync.all:
+  /tools/motion_sync_all:
     post:
       summary: Sync all bound projects
       operationId: syncAll
@@ -715,7 +715,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/MCPToolResponse'
 
-  /tools/motion.sync.check:
+  /tools/motion_sync_check:
     post:
       summary: Check sync status
       operationId: checkSync
@@ -738,7 +738,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/MCPToolResponse'
 
-  /tools/motion.context.save:
+  /tools/motion_context_save:
     post:
       summary: Save project context for AI
       operationId: saveContext
@@ -762,7 +762,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/MCPToolResponse'
 
-  /tools/motion.context.load:
+  /tools/motion_context_load:
     post:
       summary: Load project context
       operationId: loadContext
@@ -786,7 +786,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/MCPToolResponse'
 
-  /tools/motion.docs.create:
+  /tools/motion_docs_create:
     post:
       summary: Generate project documentation
       operationId: createDocs
@@ -810,7 +810,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/MCPToolResponse'
 
-  /tools/motion.docs.update:
+  /tools/motion_docs_update:
     post:
       summary: Update existing docs
       operationId: updateDocs
@@ -834,7 +834,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/MCPToolResponse'
 
-  /tools/motion.status.report:
+  /tools/motion_status_report:
     post:
       summary: Generate status reports
       operationId: generateStatusReport
@@ -858,7 +858,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/MCPToolResponse'
 
-  /tools/motion.workspace.list:
+  /tools/motion_workspace_list:
     post:
       summary: List all workspaces
       operationId: listWorkspaces
@@ -881,7 +881,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/MCPToolResponse'
 
-  /tools/motion.workspace.set_default:
+  /tools/motion_workspace_set_default:
     post:
       summary: Set default workspace
       operationId: setDefaultWorkspace
@@ -905,7 +905,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/MCPToolResponse'
 
-  /tools/motion.workspace.get_settings:
+  /tools/motion_workspace_get_settings:
     post:
       summary: Get workspace settings
       operationId: getWorkspaceSettings
@@ -928,7 +928,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/MCPToolResponse'
 
-  /tools/motion.workspace.update_settings:
+  /tools/motion_workspace_update_settings:
     post:
       summary: Update workspace settings
       operationId: updateWorkspaceSettings

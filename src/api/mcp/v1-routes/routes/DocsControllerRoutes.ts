@@ -37,7 +37,7 @@ export interface DocsController {
  * MCP tool names for Docs
  */
 export const DocsToolNames = {
-  createDocs: 'motion.docs.create',
-  updateDocs: 'motion.docs.update',
-  generateStatusReport: 'motion.status.report',
+  createDocs: 'motion_docs_create',
+  updateDocs: 'motion_docs_update',
+  generateStatusReport: 'motion_status_report',
 } as const;

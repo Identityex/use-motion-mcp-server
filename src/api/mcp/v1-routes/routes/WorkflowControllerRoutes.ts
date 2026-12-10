@@ -22,5 +22,5 @@ export interface WorkflowController {
  * MCP tool names for Workflow
  */
 export const WorkflowToolNames = {
-  planWorkflow: 'motion.workflow.plan',
+  planWorkflow: 'motion_workflow_plan',
 } as const;

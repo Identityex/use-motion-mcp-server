@@ -8,7 +8,7 @@ import { Tool } from '@modelcontextprotocol/sdk/types.js';
  */
 export const MCPTools: Tool[] = [
   {
-    name: 'motion.project.list',
+    name: 'motion_project_list',
     description: 'List all projects with pagination',
     inputSchema: {
       type: 'object',
@@ -33,7 +33,7 @@ export const MCPTools: Tool[] = [
     }
   },
   {
-    name: 'motion.project.create',
+    name: 'motion_project_create',
     description: 'Create a new project',
     inputSchema: {
       type: 'object',
@@ -55,7 +55,7 @@ export const MCPTools: Tool[] = [
     }
   },
   {
-    name: 'motion.project.bind',
+    name: 'motion_project_bind',
     description: 'Bind project to local storage',
     inputSchema: {
       type: 'object',
@@ -69,7 +69,7 @@ export const MCPTools: Tool[] = [
     }
   },
   {
-    name: 'motion.project.sync',
+    name: 'motion_project_sync',
     description: 'Sync project with Motion',
     inputSchema: {
       type: 'object',
@@ -88,7 +88,7 @@ export const MCPTools: Tool[] = [
     }
   },
   {
-    name: 'motion.task.create',
+    name: 'motion_task_create',
     description: 'Create a new task',
     inputSchema: {
       type: 'object',
@@ -129,7 +129,7 @@ export const MCPTools: Tool[] = [
     }
   },
   {
-    name: 'motion.task.batch_create',
+    name: 'motion_task_batch_create',
     description: 'Create multiple tasks from goals',
     inputSchema: {
       type: 'object',
@@ -158,7 +158,7 @@ export const MCPTools: Tool[] = [
     }
   },
   {
-    name: 'motion.task.list',
+    name: 'motion_task_list',
     description: 'List and filter tasks',
     inputSchema: {
       type: 'object',
@@ -193,7 +193,7 @@ export const MCPTools: Tool[] = [
     }
   },
   {
-    name: 'motion.task.search',
+    name: 'motion_task_search',
     description: 'Search tasks in local storage',
     inputSchema: {
       type: 'object',
@@ -216,7 +216,7 @@ export const MCPTools: Tool[] = [
     }
   },
   {
-    name: 'motion.task.update',
+    name: 'motion_task_update',
     description: 'Update task properties',
     inputSchema: {
       type: 'object',
@@ -257,7 +257,7 @@ export const MCPTools: Tool[] = [
     }
   },
   {
-    name: 'motion.task.complete',
+    name: 'motion_task_complete',
     description: 'Mark tasks as completed',
     inputSchema: {
       type: 'object',
@@ -271,7 +271,7 @@ export const MCPTools: Tool[] = [
     }
   },
   {
-    name: 'motion.task.move',
+    name: 'motion_task_move',
     description: 'Move task to different project',
     inputSchema: {
       type: 'object',
@@ -289,7 +289,7 @@ export const MCPTools: Tool[] = [
     }
   },
   {
-    name: 'motion.task.enrich',
+    name: 'motion_task_enrich',
     description: 'AI-enhance task descriptions',
     inputSchema: {
       type: 'object',
@@ -307,7 +307,7 @@ export const MCPTools: Tool[] = [
     }
   },
   {
-    name: 'motion.task.analyze',
+    name: 'motion_task_analyze',
     description: 'Analyze task complexity',
     inputSchema: {
       type: 'object',
@@ -321,7 +321,7 @@ export const MCPTools: Tool[] = [
     }
   },
   {
-    name: 'motion.workflow.plan',
+    name: 'motion_workflow_plan',
     description: 'Generate comprehensive plans',
     inputSchema: {
       type: 'object',
@@ -347,7 +347,7 @@ export const MCPTools: Tool[] = [
     }
   },
   {
-    name: 'motion.sync.all',
+    name: 'motion_sync_all',
     description: 'Sync all bound projects',
     inputSchema: {
       type: 'object',
@@ -362,7 +362,7 @@ export const MCPTools: Tool[] = [
     }
   },
   {
-    name: 'motion.sync.check',
+    name: 'motion_sync_check',
     description: 'Check sync status',
     inputSchema: {
       type: 'object',
@@ -376,7 +376,7 @@ export const MCPTools: Tool[] = [
     }
   },
   {
-    name: 'motion.context.save',
+    name: 'motion_context_save',
     description: 'Save project context for AI',
     inputSchema: {
       type: 'object',
@@ -394,7 +394,7 @@ export const MCPTools: Tool[] = [
     }
   },
   {
-    name: 'motion.context.load',
+    name: 'motion_context_load',
     description: 'Load project context',
     inputSchema: {
       type: 'object',
@@ -408,7 +408,7 @@ export const MCPTools: Tool[] = [
     }
   },
   {
-    name: 'motion.docs.create',
+    name: 'motion_docs_create',
     description: 'Generate project documentation',
     inputSchema: {
       type: 'object',
@@ -431,7 +431,7 @@ export const MCPTools: Tool[] = [
     }
   },
   {
-    name: 'motion.docs.update',
+    name: 'motion_docs_update',
     description: 'Update existing docs',
     inputSchema: {
       type: 'object',
@@ -453,7 +453,7 @@ export const MCPTools: Tool[] = [
     }
   },
   {
-    name: 'motion.status.report',
+    name: 'motion_status_report',
     description: 'Generate status reports',
     inputSchema: {
       type: 'object',
@@ -478,7 +478,7 @@ export const MCPTools: Tool[] = [
     }
   },
   {
-    name: 'motion.workspace.list',
+    name: 'motion_workspace_list',
     description: 'List all workspaces',
     inputSchema: {
       type: 'object',
@@ -499,7 +499,7 @@ export const MCPTools: Tool[] = [
     }
   },
   {
-    name: 'motion.workspace.set_default',
+    name: 'motion_workspace_set_default',
     description: 'Set default workspace',
     inputSchema: {
       type: 'object',
@@ -513,7 +513,7 @@ export const MCPTools: Tool[] = [
     }
   },
   {
-    name: 'motion.workspace.get_settings',
+    name: 'motion_workspace_get_settings',
     description: 'Get workspace settings',
     inputSchema: {
       type: 'object',
@@ -527,7 +527,7 @@ export const MCPTools: Tool[] = [
     }
   },
   {
-    name: 'motion.workspace.update_settings',
+    name: 'motion_workspace_update_settings',
     description: 'Update workspace settings',
     inputSchema: {
       type: 'object',

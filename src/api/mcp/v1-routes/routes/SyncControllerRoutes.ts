@@ -25,6 +25,6 @@ export interface SyncController {
  * MCP tool names for Sync
  */
 export const SyncToolNames = {
-  syncAll: 'motion.sync.all',
-  checkSync: 'motion.sync.check',
+  syncAll: 'motion_sync_all',
+  checkSync: 'motion_sync_check',
 } as const;

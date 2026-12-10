@@ -3,23 +3,12 @@
 // Motion MCP Server Entry Point
 // Follows the work-stable-api pattern: Controller > App > Services
 
-import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import * as http from 'http';
-import {
-    CallToolRequestSchema,
-    ErrorCode,
-    ListToolsRequestSchema,
-    McpError,
-} from '@modelcontextprotocol/sdk/types.js';
-
-import { z } from 'zod';
-import { MCPToolResponse } from '../api/mcp/v1-routes/models/index.js';
-import { MCPTools } from '../api/mcp/v1-routes/tools.js';
-import { createRequestLogger, logger } from '../services/utils/logger.js';
-import * as schemas from '../services/validation/request-schemas.js';
-import { Config, createDependencies } from '../setup/dependencies.js';
+import { logger } from '../services/utils/logger.js';
+import { Config, createDependencies, Dependencies } from '../setup/dependencies.js';
+import { loadHttpAuthConfig } from './http/auth-config.js';
+import { startHttpServer } from './http/http-server.js';
+import { createMcpServer } from './mcp-server.js';
 
 // Load environment configuration
 import * as dotenv from 'dotenv';
@@ -56,321 +45,66 @@ function loadConfig(): Config {
   };
 }
 
-class MotionMCPServer {
-  private readonly server: Server;
-  private dependencies?: Awaited<ReturnType<typeof createDependencies>>;
+async function runStdio(dependencies: Dependencies): Promise<void> {
+  const server = createMcpServer(dependencies);
+  await server.connect(new StdioServerTransport());
+  logger.info('Motion MCP Server running on stdio');
+}
 
-  constructor() {
-    logger.info('Starting Motion MCP Server');
-    
-    // Initialize MCP server
-    this.server = new Server(
-      {
-        name: 'motion-mcp-server',
-        version: '1.0.0',
-      },
-      {
-        capabilities: {
-          tools: {},
-        },
-      }
-    );
+async function runHttp(dependencies: Dependencies): Promise<void> {
+  // Fail fast, before binding a port, if no authentication is configured.
+  const auth = loadHttpAuthConfig();
+  // MCP_PORT wins; otherwise use PORT, which Cloud Run sets for the container.
+  const port = Number.parseInt(process.env.MCP_PORT || process.env.PORT || '4000', 10);
+  const host = process.env.MCP_HOST || '0.0.0.0';
+
+  const httpServer = await startHttpServer({ auth, createServer: () => createMcpServer(dependencies) }, port, host);
+
+  // Field names avoid words like "auth" and "token", which the logger redacts.
+  const signInModes = [auth.oauth ? 'oauth-password' : '', auth.staticToken ? 'static-bearer' : '']
+    .filter(Boolean)
+    .join(', ');
+  logger.info(`Motion MCP Server running on HTTP transport at ${host}:${port}`, {
+    endpoint: '/mcp',
+    signIn: signInModes || 'none (MCP_ALLOW_UNAUTHENTICATED)',
+  });
+  if (auth.allowUnauthenticated) {
+    logger.warn('MCP_ALLOW_UNAUTHENTICATED=true: anyone who can reach this port can use your Motion account');
   }
 
-  async initialize(): Promise<void> {
-    const config = loadConfig();
-    logger.info('Configuration loaded', {
-      hasMotionApiKey: !!config.motion.apiKey,
-      hasAIKey: !!(config.ai && config.ai.apiKey),
-    });
-
-    // Create all dependencies with proper wiring
-    this.dependencies = await createDependencies(config);
-
-    this.setupHandlers();
-    logger.info('Server initialized successfully');
-  }
-
-
-  private setupHandlers(): void {
-    // List tools handler
-    this.server.setRequestHandler(ListToolsRequestSchema, async () => {
-      return {
-        tools: MCPTools, // Use generated tools from OpenAPI
-      };
-    });
-
-    // Call tool handler
-    this.server.setRequestHandler(CallToolRequestSchema, async (request) => {
-      const { name, arguments: args } = request.params;
-      
-      if (!this.dependencies) {
-        throw new McpError(ErrorCode.InternalError, 'Server not properly initialized');
-      }
-      
-      const controllers = this.dependencies.controllers;
-      
-      // Generate request ID for tracking
-      const requestId = `${Date.now()}-${Math.random().toString(36).substring(7)}`;
-      const reqLogger = createRequestLogger(name, requestId);
-      
-      reqLogger.info('Tool request received', {
-        args: args ? Object.keys(args) : [],
-      });
-
-      try {
-        let response: MCPToolResponse;
-        
-        // Validate and parse arguments based on tool name
-        const validatedArgs = this.validateToolArguments(name, args || {});
-        
-        // Map tool names to controller methods with validated arguments
-        const toolMap: Record<string, () => Promise<MCPToolResponse>> = {
-          // Project tools
-          'motion_project_list': () => controllers.projectController.listProjects(validatedArgs),
-          'motion_project_create': () => controllers.projectController.createProject(validatedArgs),
-          'motion_project_bind': () => controllers.projectController.bindProject(validatedArgs),
-          'motion_project_sync': () => controllers.projectController.syncProject(validatedArgs),
-          
-          // Task tools
-          'motion_task_create': () => controllers.taskController.createTask(validatedArgs),
-          'motion_task_batch_create': () => controllers.taskController.batchCreateTasks(validatedArgs),
-          'motion_task_list': () => controllers.taskController.listTasks(validatedArgs),
-          'motion_task_search': () => controllers.taskController.searchTasks(validatedArgs),
-          'motion_task_update': () => controllers.taskController.updateTask(validatedArgs),
-          'motion_task_complete': () => controllers.taskController.completeTask(validatedArgs),
-          'motion_task_move': () => controllers.taskController.moveTask(validatedArgs),
-          'motion_task_enrich': () => controllers.taskController.enrichTask(validatedArgs),
-          'motion_task_analyze': () => controllers.taskController.analyzeTask(validatedArgs),
-          
-          // Workflow tools
-          'motion_workflow_plan': () => controllers.workflowController.planWorkflow(validatedArgs),
-          
-          // Sync tools
-          'motion_sync_all': () => controllers.syncController.syncAll(validatedArgs),
-          'motion_sync_check': () => controllers.syncController.checkSync(validatedArgs),
-          
-          // Context tools
-          'motion_context_save': () => controllers.contextController.saveContext(validatedArgs),
-          'motion_context_load': () => controllers.contextController.loadContext(validatedArgs),
-          
-          // Docs tools
-          'motion_docs_create': () => controllers.docsController.createDocs(validatedArgs),
-          'motion_docs_update': () => controllers.docsController.updateDocs(validatedArgs),
-          'motion_status_report': () => controllers.docsController.generateStatusReport(validatedArgs),
-          
-          // Workspace tools
-          'motion_workspace_list': () => controllers.workspaceController.listWorkspaces(validatedArgs),
-          'motion_workspace_set_default': () => controllers.workspaceController.setDefaultWorkspace(validatedArgs),
-          'motion_workspace_get_settings': () => controllers.workspaceController.getWorkspaceSettings(validatedArgs),
-          'motion_workspace_update_settings': () => controllers.workspaceController.updateWorkspaceSettings(validatedArgs),
-        };
-        
-        const handler = toolMap[name];
-        if (!handler) {
-          throw new McpError(ErrorCode.MethodNotFound, `Unknown tool: ${name}`);
-        }
-        
-        response = await handler();
-        
-        reqLogger.info('Tool request completed', {
-          hasError: response.isError || false,
-        });
-        
-        // MCP SDK expects content directly, not wrapped in MCPToolResponse
-        return {
-          content: response.content,
-          isError: response.isError,
-        };
-      } catch (error) {
-        reqLogger.error('Tool request failed', {
-          error: error instanceof Error ? {
-            name: error.name,
-            message: error.message,
-          } : String(error),
-        });
-        
-        if (error instanceof McpError) {
-          throw error;
-        }
-        
-        return {
-          content: [{
-            type: 'text',
-            text: `Error: ${error instanceof Error ? error.message : String(error)}`,
-          }],
-          isError: true,
-        };
-      }
-    });
-  }
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private validateToolArguments(toolName: string, args: unknown): any {
-    try {
-      // Map tool names to their validation schemas
-      const schemaMap: Record<string, z.ZodSchema> = {
-        // Project tools
-        'motion_project_list': schemas.listProjectsRequestSchema,
-        'motion_project_create': schemas.createProjectRequestSchema,
-        'motion_project_bind': schemas.bindProjectRequestSchema,
-        'motion_project_sync': schemas.syncProjectRequestSchema,
-        
-        // Task tools
-        'motion_task_create': schemas.createTaskRequestSchema,
-        'motion_task_batch_create': schemas.batchCreateTasksRequestSchema,
-        'motion_task_list': schemas.listTasksRequestSchema,
-        'motion_task_search': schemas.searchTasksRequestSchema,
-        'motion_task_update': schemas.updateTaskRequestSchema,
-        'motion_task_complete': schemas.completeTaskRequestSchema,
-        'motion_task_move': schemas.moveTaskRequestSchema,
-        'motion_task_enrich': schemas.enrichTaskRequestSchema,
-        'motion_task_analyze': schemas.analyzeTaskRequestSchema,
-        
-        // Workflow tools
-        'motion_workflow_plan': schemas.planWorkflowRequestSchema,
-        
-        // Sync tools
-        'motion_sync_all': schemas.syncAllRequestSchema,
-        'motion_sync_check': schemas.checkSyncRequestSchema,
-        
-        // Context tools
-        'motion_context_save': schemas.saveContextRequestSchema,
-        'motion_context_load': schemas.loadContextRequestSchema,
-        
-        // Docs tools
-        'motion_docs_create': schemas.createDocsRequestSchema,
-        'motion_docs_update': schemas.updateDocsRequestSchema,
-        'motion_status_report': schemas.statusReportRequestSchema,
-        
-        // Workspace tools
-        'motion_workspace_list': schemas.listWorkspacesRequestSchema,
-        'motion_workspace_set_default': schemas.setDefaultWorkspaceRequestSchema,
-        'motion_workspace_get_settings': schemas.getWorkspaceSettingsRequestSchema,
-        'motion_workspace_update_settings': schemas.updateWorkspaceSettingsRequestSchema,
-      };
-      
-      const schema = schemaMap[toolName];
-      if (!schema) {
-        throw new McpError(ErrorCode.InvalidRequest, `No validation schema for tool: ${toolName}`);
-      }
-      
-      // Parse and validate the arguments
-      const result = schema.safeParse(args);
-      if (!result.success) {
-        const errors = result.error.errors.map(e => `${e.path.join('.')}: ${e.message}`).join(', ');
-        throw new McpError(ErrorCode.InvalidParams, `Invalid parameters: ${errors}`);
-      }
-      
-      return result.data;
-    } catch (error) {
-      if (error instanceof McpError) {
-        throw error;
-      }
-      throw new McpError(ErrorCode.InvalidParams, `Validation error: ${error instanceof Error ? error.message : String(error)}`);
-    }
-  }
-
-  async run(): Promise<void> {
-    const transportType = process.env.MCP_TRANSPORT || 'stdio';
-    
-    if (transportType === 'http') {
-      const port = parseInt(process.env.MCP_PORT || '4000');
-      const host = process.env.MCP_HOST || '0.0.0.0';
-      
-      // Create HTTP server
-      const httpServer = http.createServer();
-      
-      // Create a single transport instance for stateless operation
-      const transport = new StreamableHTTPServerTransport({
-        // Use stateless mode for simpler client connections
-        sessionIdGenerator: undefined,
-        enableJsonResponse: true, // Enable JSON responses for simpler request/response
-      });
-      
-      // Connect the transport to the MCP server once
-      await this.server.connect(transport);
-      logger.info('StreamableHTTP transport connected to MCP server');
-
-      httpServer.on('request', async (req, res) => {
-        logger.info(`Received ${req.method} request to ${req.url}`);
-        
-        // Set CORS headers for browser-based clients
-        res.setHeader('Access-Control-Allow-Origin', '*');
-        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
-        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-mcp-session-id');
-        
-        // Handle OPTIONS for CORS preflight
-        if (req.method === 'OPTIONS') {
-          res.writeHead(200);
-          res.end();
-          return;
-        }
-        
-        // Parse request body for POST requests
-        let body = '';
-        if (req.method === 'POST') {
-          req.on('data', chunk => {
-            body += chunk.toString();
-          });
-          
-          await new Promise<void>((resolve) => {
-            req.on('end', () => resolve());
-          });
-        }
-        
-        try {
-          // Parse JSON body if present
-          const parsedBody = body ? JSON.parse(body) : undefined;
-          
-          // Handle the request with the transport
-          await transport.handleRequest(req, res, parsedBody);
-        } catch (error) {
-          logger.error('Error handling request', { 
-            error: error instanceof Error ? error.message : String(error),
-            method: req.method,
-            url: req.url
-          });
-          
-          if (!res.headersSent) {
-            res.writeHead(500, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ 
-              error: 'Internal server error',
-              message: error instanceof Error ? error.message : String(error)
-            }));
-          }
-        }
-      });
-
-      httpServer.listen(port, host, () => {
-        logger.info(`Motion MCP Server running on HTTP transport at ${host}:${port}`);
-        logger.info('HTTP endpoints:');
-        logger.info(`  POST http://${host}:${port}/ - Send JSON-RPC messages`);
-        logger.info(`  GET  http://${host}:${port}/ - Establish SSE stream (optional)`);
-        logger.info('Running in stateless mode - no session management required');
-      });
-      
-      // Handle graceful shutdown
-      process.on('SIGINT', async () => {
-        logger.info('Shutting down HTTP server...');
-        await transport.close();
-        httpServer.close();
-        process.exit(0);
-      });
-      
-    } else {
-      const transport = new StdioServerTransport();
-      await this.server.connect(transport);
-      logger.info('Motion MCP Server running on stdio');
-    }
-  }
+  const shutdown = (signal: string) => {
+    logger.info(`Received ${signal}, shutting down HTTP server`);
+    httpServer.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 5000).unref();
+  };
+  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
 }
 
 // Main entry point
 async function main() {
-  const server = new MotionMCPServer();
-  await server.initialize();
-  await server.run();
+  logger.info('Starting Motion MCP Server');
+  const transportType = process.env.MCP_TRANSPORT || 'stdio';
+  if (transportType !== 'stdio' && transportType !== 'http') {
+    throw new Error(`MCP_TRANSPORT must be "stdio" or "http", got "${transportType}"`);
+  }
+  if (transportType === 'http') {
+    // Check auth settings before touching the Motion API.
+    loadHttpAuthConfig();
+  }
+
+  const config = loadConfig();
+  const dependencies = await createDependencies(config);
+  logger.info('Server initialized successfully', {
+    hasMotionApiKey: !!config.motion.apiKey,
+    hasAIKey: !!(config.ai && config.ai.apiKey),
+  });
+
+  if (transportType === 'http') {
+    await runHttp(dependencies);
+  } else {
+    await runStdio(dependencies);
+  }
 }
 
 main().catch((error) => {

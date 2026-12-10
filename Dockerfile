@@ -18,7 +18,7 @@ RUN apk add --no-cache \
 COPY package*.json ./
 
 # Install all dependencies (including dev dependencies)
-RUN npm ci --only=production=false
+RUN npm ci
 
 # Copy source code
 COPY . .
@@ -27,7 +27,7 @@ COPY . .
 RUN npm run build
 
 # Remove development dependencies to reduce size
-RUN npm prune --production
+RUN npm prune --omit=dev
 
 # Stage 2: Production Stage
 FROM node:20-alpine AS production
@@ -61,8 +61,9 @@ USER motion
 ENV NODE_ENV=production
 ENV CLAUDE_DATA_DIR=/app/.claude/motion
 ENV MCP_TRANSPORT=http
-ENV MCP_PORT=4000
 ENV MCP_HOST=0.0.0.0
+# The server listens on MCP_PORT, else PORT (set by Cloud Run), else 4000.
+# MCP_PORT is deliberately not set here so Cloud Run's PORT takes effect.
 
 # Expose port for HTTP transport
 EXPOSE 4000
@@ -70,7 +71,7 @@ EXPOSE 4000
 # Add health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
     CMD if [ "$MCP_TRANSPORT" = "http" ]; then \
-          wget --no-verbose --tries=1 --spider http://localhost:${MCP_PORT}/ || exit 1; \
+          wget --no-verbose --tries=1 --spider "http://localhost:${MCP_PORT:-${PORT:-4000}}/healthz" || exit 1; \
         else \
           node -e "console.log('Health check passed for stdio mode')" || exit 1; \
         fi
@@ -87,5 +88,5 @@ LABEL \
     org.opencontainers.image.description="Model Context Protocol server for Motion task management" \
     org.opencontainers.image.version="1.0.0" \
     org.opencontainers.image.created="$(date -u +'%Y-%m-%dT%H:%M:%SZ')" \
-    org.opencontainers.image.source="https://github.com/your-username/motion-mcp-server" \
+    org.opencontainers.image.source="https://github.com/identityex/use-motion-mcp-server" \
     org.opencontainers.image.licenses="MIT"
