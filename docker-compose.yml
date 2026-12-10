@@ -19,6 +19,12 @@ services:
       - MCP_PORT=4000
       - MCP_HOST=0.0.0.0
       - MCP_SERVER_NAME=${MCP_SERVER_NAME:-motion}
+      # Sign-in protection (required in HTTP mode, see docs/deploy-cloud-run.md)
+      - MCP_AUTH_TOKEN=${MCP_AUTH_TOKEN:-}
+      - MCP_OAUTH_PASSWORD=${MCP_OAUTH_PASSWORD:-}
+      - MCP_OAUTH_SECRET=${MCP_OAUTH_SECRET:-}
+      - MCP_PUBLIC_URL=${MCP_PUBLIC_URL:-}
+      - MCP_ALLOW_UNAUTHENTICATED=${MCP_ALLOW_UNAUTHENTICATED:-false}
       - CLAUDE_DATA_DIR=/app/.claude/motion
       - LOG_LEVEL=${LOG_LEVEL:-info}
       - REQUEST_TIMEOUT=${REQUEST_TIMEOUT:-30000}
@@ -47,7 +53,7 @@ services:
 
     # Health check
     healthcheck:
-      test: ['CMD', 'node', '-e', "console.log('Health check passed')"]
+      test: ['CMD', 'wget', '--no-verbose', '--tries=1', '--spider', 'http://localhost:4000/healthz']
       interval: 30s
       timeout: 10s
       retries: 3

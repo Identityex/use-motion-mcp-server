@@ -26,6 +26,6 @@ export interface ContextController {
  * MCP tool names for Context
  */
 export const ContextToolNames = {
-  saveContext: 'motion.context.save',
-  loadContext: 'motion.context.load',
+  saveContext: 'motion_context_save',
+  loadContext: 'motion_context_load',
 } as const;

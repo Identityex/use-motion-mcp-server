@@ -132,9 +132,10 @@ Tasks and projects are stored locally in `.claude/motion/`:
 ### MCP Tool Mapping
 
 The server maps MCP tool names to domain controllers in `src/server/index.ts`:
-- Tool names follow the pattern: `motion.{domain}.{action}`
+- Tool names follow the pattern: `motion_{domain}_{action}` (Claude only accepts `[a-zA-Z0-9_-]` in tool names)
 - Each tool is routed to the appropriate domain controller
-- Example: `motion.task.create` → `taskController.createTask()`
+- Example: `motion_task_create` → `taskController.createTask()`
+- Dispatch lives in `src/server/mcp-server.ts`; `src/server/http/` holds the HTTP transport and its OAuth layer
 
 ### Controller Interface Generation
 
@@ -238,6 +239,12 @@ MCP Transport configuration:
 - `MCP_TRANSPORT` - Transport type: `stdio` or `http` (default: `stdio`)
 - `MCP_PORT` - Port for HTTP transport (default: `4000`)
 - `MCP_HOST` - Host for HTTP transport (default: `0.0.0.0`)
+- `MCP_AUTH_TOKEN` - Static bearer token for HTTP clients that can send headers
+- `MCP_OAUTH_PASSWORD` / `MCP_OAUTH_SECRET` - Built-in single-owner OAuth sign-in for Claude custom connectors
+- `MCP_PUBLIC_URL` - Public base URL used in OAuth metadata (optional)
+- `MCP_ALLOW_UNAUTHENTICATED` - `true` to run HTTP without protection (local testing only)
+
+HTTP mode refuses to start without `MCP_AUTH_TOKEN` or the OAuth pair. See `docs/deploy-cloud-run.md`.
 
 ## Connecting to the MCP Server
 
@@ -264,10 +271,12 @@ docker run -d \
   -p 4000:4000 \
   -e MOTION_API_KEY=your_api_key \
   -e MCP_TRANSPORT=http \
+  -e MCP_AUTH_TOKEN=your_long_random_token \
   motion-mcp-server
 
 # Connect with Claude Code
-claude mcp add --transport http motion-server http://localhost:4000
+claude mcp add --transport http motion-server http://localhost:4000/mcp \
+  --header "Authorization: Bearer your_long_random_token"
 ```
 
 ### Environment Variables for Connection

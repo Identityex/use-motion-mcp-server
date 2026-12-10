@@ -129,40 +129,40 @@ Tools and interfaces are generated from YAML schemas:
 ## Available Tools
 
 ### 📋 **Project Management**
-- `motion.project.list` - List all projects with pagination
-- `motion.project.create` - Create new projects
-- `motion.project.bind` - Bind project to local storage
-- `motion.project.sync` - Sync project with Motion
+- `motion_project_list` - List all projects with pagination
+- `motion_project_create` - Create new projects
+- `motion_project_bind` - Bind project to local storage
+- `motion_project_sync` - Sync project with Motion
 
 ### ✅ **Task Operations**
-- `motion.task.create` - Create tasks (with AI enrichment)
-- `motion.task.list` - List and filter tasks
-- `motion.task.search` - Search tasks in local storage
-- `motion.task.update` - Update task properties
-- `motion.task.complete` - Mark tasks as completed
+- `motion_task_create` - Create tasks (with AI enrichment)
+- `motion_task_list` - List and filter tasks
+- `motion_task_search` - Search tasks in local storage
+- `motion_task_update` - Update task properties
+- `motion_task_complete` - Mark tasks as completed
 
 ### 🤖 **AI Features**
-- `motion.task.enrich` - AI-enhance task descriptions
-- `motion.task.batch_create` - Create multiple tasks from goals
-- `motion.task.analyze` - Analyze task complexity
-- `motion.workflow.plan` - Generate comprehensive plans
+- `motion_task_enrich` - AI-enhance task descriptions
+- `motion_task_batch_create` - Create multiple tasks from goals
+- `motion_task_analyze` - Analyze task complexity
+- `motion_workflow_plan` - Generate comprehensive plans
 
 ### 🔄 **Sync & Context**
-- `motion.sync.all` - Sync all bound projects
-- `motion.sync.check` - Check sync status
-- `motion.context.save` - Save project context for AI
-- `motion.context.load` - Load project context
+- `motion_sync_all` - Sync all bound projects
+- `motion_sync_check` - Check sync status
+- `motion_context_save` - Save project context for AI
+- `motion_context_load` - Load project context
 
 ### 📄 **Documentation**
-- `motion.docs.create` - Generate project documentation
-- `motion.docs.update` - Update existing docs
-- `motion.status.report` - Generate status reports
+- `motion_docs_create` - Generate project documentation
+- `motion_docs_update` - Update existing docs
+- `motion_status_report` - Generate status reports
 
 ### 🏢 **Workspace Management**
-- `motion.workspace.list` - List all available workspaces
-- `motion.workspace.set_default` - Set default workspace for new projects
-- `motion.workspace.get_settings` - Get workspace-specific settings
-- `motion.workspace.update_settings` - Update workspace preferences
+- `motion_workspace_list` - List all available workspaces
+- `motion_workspace_set_default` - Set default workspace for new projects
+- `motion_workspace_get_settings` - Get workspace-specific settings
+- `motion_workspace_update_settings` - Update workspace preferences
 
 ## Local Storage Structure
 
@@ -246,6 +246,15 @@ The server includes comprehensive error handling and logging:
 - Sync conflict detection
 - Validation error reporting
 
+## Hosting as a Remote Connector (HTTP)
+
+Set `MCP_TRANSPORT=http` to serve MCP over Streamable HTTP at `/mcp`, so Claude can use the server as a custom connector. HTTP mode will not start without sign-in protection:
+
+- `MCP_OAUTH_PASSWORD` + `MCP_OAUTH_SECRET`: built-in single-owner OAuth sign-in, for Claude custom connectors (claude.ai, Desktop, mobile)
+- `MCP_AUTH_TOKEN`: static bearer token, for clients that can send headers (Claude Code)
+
+See [docs/deploy-cloud-run.md](docs/deploy-cloud-run.md) for how it works, the trade-offs, and step-by-step Google Cloud Run deployment with Secret Manager.
+
 ## Docker Deployment
 
 ### Build and Run
@@ -253,10 +262,11 @@ The server includes comprehensive error handling and logging:
 # Build image
 make docker-build
 
-# Run container
-docker run -it --rm \
+# Run container (the image defaults to HTTP mode, which needs sign-in protection)
+docker run -it --rm -p 4000:4000 \
   -v "${PWD}/.claude:/app/.claude" \
   -e MOTION_API_KEY="your-api-key" \
+  -e MCP_AUTH_TOKEN="$(openssl rand -hex 32)" \
   motion-mcp-server
 ```
 
@@ -283,6 +293,13 @@ MOTION_BASE_URL=             # Motion API base URL
 REQUEST_TIMEOUT=             # API request timeout (ms)
 CLAUDE_DATA_DIR=             # Local storage directory
 LOG_LEVEL=                   # Logging verbosity
+
+MCP_TRANSPORT=               # stdio (default) or http
+MCP_PORT=                    # HTTP port (falls back to PORT, then 4000)
+MCP_AUTH_TOKEN=              # HTTP: static bearer token
+MCP_OAUTH_PASSWORD=          # HTTP: sign-in page password
+MCP_OAUTH_SECRET=            # HTTP: token signing key
+MCP_PUBLIC_URL=              # HTTP: public base URL (optional)
 ```
 
 ### Rate Limiting
@@ -306,7 +323,7 @@ cat .env
 #### ❌ **"Project not bound locally"**
 ```bash
 # First bind the project
-# Use motion.project.bind tool in Claude
+# Use motion_project_bind tool in Claude
 ```
 
 #### ❌ **Rate limit exceeded**

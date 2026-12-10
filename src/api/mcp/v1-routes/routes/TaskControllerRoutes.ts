@@ -90,13 +90,13 @@ export interface TaskController {
  * MCP tool names for Task
  */
 export const TaskToolNames = {
-  createTask: 'motion.task.create',
-  batchCreateTasks: 'motion.task.batch_create',
-  listTasks: 'motion.task.list',
-  searchTasks: 'motion.task.search',
-  updateTask: 'motion.task.update',
-  completeTask: 'motion.task.complete',
-  moveTask: 'motion.task.move',
-  enrichTask: 'motion.task.enrich',
-  analyzeTask: 'motion.task.analyze',
+  createTask: 'motion_task_create',
+  batchCreateTasks: 'motion_task_batch_create',
+  listTasks: 'motion_task_list',
+  searchTasks: 'motion_task_search',
+  updateTask: 'motion_task_update',
+  completeTask: 'motion_task_complete',
+  moveTask: 'motion_task_move',
+  enrichTask: 'motion_task_enrich',
+  analyzeTask: 'motion_task_analyze',
 } as const;
