@@ -32,33 +32,9 @@ Cloud Run's disk is temporary. Files the server writes under `.claude/motion/` (
 - Set `MOTION_WORKSPACE_ID` so the default workspace survives restarts.
 - If you want the local files kept, mount a Cloud Storage bucket at `/app/.claude/motion` with a Cloud Run volume mount.
 
-## Deploy with the script
+## Deploy
 
-The quickest way is `scripts/deploy-cloud-run.sh`. Run it on your own computer from the repository root, with the [`gcloud` CLI](https://cloud.google.com/sdk/docs/install) installed and signed in (`gcloud auth login`):
-
-```bash
-PROJECT_ID=your-project-id ./scripts/deploy-cloud-run.sh
-```
-
-It shows the project, region and service it will use and asks before changing anything. Then it:
-
-1. Enables the Cloud Run, Secret Manager, Cloud Build and Artifact Registry APIs.
-2. Asks for your Motion API key and a sign-in password (12+ characters) with hidden input, and stores them in Secret Manager. It generates the token signing key and a bearer token for Claude Code itself. Values are passed to `gcloud` on stdin, never on the command line.
-3. Creates a `motion-mcp` service account that can read only those secrets.
-4. Builds the container with Cloud Build and deploys it to Cloud Run (scales to zero, at most 2 instances).
-5. Pins `MCP_PUBLIC_URL`, checks `/healthz` and prints the connector address.
-
-Running it again redeploys the current code. It offers to keep the stored API key and password, and always keeps the signing key and token, so Claude stays signed in.
-
-Settings, all optional: `REGION` (default `northamerica-northeast2`), `SERVICE` (default `motion-mcp`), `MOTION_WORKSPACE_ID`, `MOTION_IS_TEAM_ACCOUNT=true`, `CREATE_STATIC_TOKEN=false` to skip the Claude Code token.
-
-`.gcloudignore` keeps `.env` files, your local `.claude/` data, `node_modules` and build output out of the upload.
-
-If a step fails (for example your organization restricts public Cloud Run services or Cloud Build permissions), the `gcloud` error says what is missing. Fix that and run the script again; every step is safe to repeat.
-
-## Deploy by hand
-
-You need the `gcloud` CLI signed in to the Google Cloud project you want to use. These are the same steps the script runs; nothing below runs on its own.
+You need the `gcloud` CLI signed in to the Google Cloud project you want to use. Nothing below runs on its own; run each step yourself.
 
 ```bash
 PROJECT_ID=your-project-id
