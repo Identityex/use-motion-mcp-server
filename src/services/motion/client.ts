@@ -12,6 +12,7 @@ import {
 } from '../../types/motion-api.js';
 import { createDomainLogger } from '../utils/logger.js';
 import { createRateLimitTracker } from './rate-limiter.js';
+import { collectMotionList } from './list-response.js';
 
 // Initialize rate limit tracker
 const rateLimitTracker = createRateLimitTracker();
@@ -42,6 +43,7 @@ export interface MotionClient {
   
   // User operations
   getUsers(workspaceId?: string): Promise<MotionUser[]>;
+  getCurrentUser(): Promise<MotionUser>;
   
   // Comment operations
   createComment(params: {
@@ -149,49 +151,54 @@ export async function createMotionClient(config: MotionClientConfig): Promise<Mo
     }
   );
 
+  // Every page goes through the rate-limit queue and is retried on failure.
+  async function getOne<T>(path: string, label: string, params: Record<string, string> = {}): Promise<T> {
+    return (await queue.add(async () => {
+      const response = await pRetry(() => http.get<T>(path, { params }), {
+        retries: 3,
+        factor: 2,
+        onFailedAttempt: (error: any) => {
+          logger.warn(`${label} attempt failed`, {
+            attempt: error.attemptNumber,
+            retriesLeft: error.retriesLeft,
+            error: error.message,
+            status: error.response?.status,
+          });
+        },
+      });
+      return response.data;
+    }))!;
+  }
+
+  function listAll<T>(path: string, itemsKey: string, params: Record<string, string>, label: string): Promise<T[]> {
+    return collectMotionList<T>(
+      cursor => getOne<unknown>(path, label, cursor ? { ...params, cursor } : params),
+      itemsKey
+    );
+  }
+
   // Return the interface implementation
   return {
     // Workspace operations
     async getWorkspaces(): Promise<MotionWorkspace[]> {
-      return (await queue.add(async () => {
-        const response = await pRetry(
-          () => http.get<MotionWorkspace[]>('/workspaces'),
-          {
-            retries: 3,
-            factor: 2,
-            onFailedAttempt: (error: any) => {
-              logger.warn('getWorkspaces attempt failed', {
-                attempt: error.attemptNumber,
-                retriesLeft: error.retriesLeft,
-                error: error.message,
-              });
-            },
-          }
-        );
-        return response.data;
-      }))!;
+      return listAll<MotionWorkspace>('/workspaces', 'workspaces', {}, 'getWorkspaces');
     },
 
     // Project operations
     async getProjects(workspaceId?: string): Promise<MotionProject[]> {
-      return (await queue.add(async () => {
-        const params = workspaceId ? { workspaceId } : {};
-        const response = await pRetry(
-          () => http.get<MotionProject[]>('/projects', { params }),
-          {
-            retries: 3,
-            factor: 2,
-            onFailedAttempt: (error: any) => {
-              logger.warn('getProjects attempt failed', {
-                attempt: error.attemptNumber,
-                retriesLeft: error.retriesLeft,
-                error: error.message,
-              });
-            },
-          }
+      // Motion answers 400 to /projects without a workspace, so with none given
+      // the projects of every workspace are listed.
+      if (workspaceId) {
+        return listAll<MotionProject>('/projects', 'projects', { workspaceId }, 'getProjects');
+      }
+      const workspaces = await listAll<MotionWorkspace>('/workspaces', 'workspaces', {}, 'getWorkspaces');
+      const projects: MotionProject[] = [];
+      for (const workspace of workspaces) {
+        projects.push(
+          ...(await listAll<MotionProject>('/projects', 'projects', { workspaceId: workspace.id }, 'getProjects'))
         );
-        return response.data;
-      }))!;
+      }
+      return projects;
     },
 
     async createProject(data: CreateProjectRequest): Promise<MotionProject> {
@@ -255,47 +262,10 @@ export async function createMotionClient(config: MotionClientConfig): Promise<Mo
 
     // Task operations
     async getTasks(workspaceId?: string, projectId?: string): Promise<MotionTask[]> {
-      // Debug logging for getTasks
-      logger.info('DEBUG: getTasks called', {
-        workspaceId: workspaceId ? `${workspaceId.substring(0, 8)}...` : 'undefined',
-        projectId: projectId ? `${projectId.substring(0, 8)}...` : 'undefined',
-      });
-      
-      return (await queue.add(async () => {
-        const params: any = {};
-        if (workspaceId) params.workspaceId = workspaceId;
-        if (projectId) params.projectId = projectId;
-        
-        logger.info('DEBUG: About to make getTasks request', {
-          url: '/tasks',
-          params: Object.keys(params).reduce((acc, key) => {
-            acc[key] = typeof params[key] === 'string' ? `${params[key].substring(0, 8)}...` : params[key];
-            return acc;
-          }, {} as any)
-        });
-        
-        const response = await pRetry(
-          () => http.get<MotionTask[]>('/tasks', { params }),
-          {
-            retries: 3,
-            factor: 2,
-            onFailedAttempt: (error: any) => {
-              logger.warn('getTasks attempt failed', {
-                attempt: error.attemptNumber,
-                retriesLeft: error.retriesLeft,
-                error: error.message,
-                status: error.response?.status,
-              });
-            },
-          }
-        );
-        
-        logger.info('DEBUG: getTasks request successful', {
-          taskCount: response.data.length
-        });
-        
-        return response.data;
-      }))!;
+      const params: Record<string, string> = {};
+      if (workspaceId) params.workspaceId = workspaceId;
+      if (projectId) params.projectId = projectId;
+      return listAll<MotionTask>('/tasks', 'tasks', params, 'getTasks');
     },
 
     async createTask(data: CreateTaskRequest): Promise<MotionTask> {
@@ -379,24 +349,11 @@ export async function createMotionClient(config: MotionClientConfig): Promise<Mo
 
     // User operations
     async getUsers(workspaceId?: string): Promise<MotionUser[]> {
-      return (await queue.add(async () => {
-        const params = workspaceId ? { workspaceId } : {};
-        const response = await pRetry(
-          () => http.get<MotionUser[]>('/users', { params }),
-          {
-            retries: 3,
-            factor: 2,
-            onFailedAttempt: (error: any) => {
-              logger.warn('getUsers attempt failed', {
-                attempt: error.attemptNumber,
-                retriesLeft: error.retriesLeft,
-                error: error.message,
-              });
-            },
-          }
-        );
-        return response.data;
-      }))!;
+      return listAll<MotionUser>('/users', 'users', workspaceId ? { workspaceId } : {}, 'getUsers');
+    },
+
+    async getCurrentUser(): Promise<MotionUser> {
+      return getOne<MotionUser>('/users/me', 'getCurrentUser');
     },
 
     // Comment operations

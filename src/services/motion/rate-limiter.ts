@@ -149,7 +149,8 @@ export function createRateLimitTracker(): RateLimitTracker {
 // Global rate limit tracker instance (using FRP factory)
 export const rateLimitTracker = createRateLimitTracker();
 
-// Cleanup expired entries every minute
+// Cleanup expired entries every minute. unref() so this timer alone never keeps
+// the process (or a test run) alive.
 setInterval(() => {
   rateLimitTracker.cleanup();
-}, 60000);
+}, 60000).unref();

@@ -203,11 +203,7 @@ export async function createMotionService(config: MotionServiceConfig): Promise<
 
     // User operations
     async getCurrentUser(): Promise<MotionUser> {
-      const users = await client.getUsers();
-      if (users.length === 0) {
-        throw new Error('No users found');
-      }
-      return users[0]!; // Return first user as current user
+      return client.getCurrentUser();
     },
 
     async listUsers(workspaceId?: string): Promise<MotionUser[]> {
