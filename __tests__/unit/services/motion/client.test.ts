@@ -82,3 +82,15 @@ describe('Motion client list calls', () => {
     expect((await client.getCurrentUser()).id).toBe('me');
   });
 });
+
+describe('Motion client task filters', () => {
+  it('asks Motion for tasks in every status, not just the default one', async () => {
+    requests.length = 0;
+    await client.getTasks(undefined, 'p1', { includeAllStatuses: true, assigneeId: 'u1' });
+    const taskRequest = requests.find(r => r.startsWith('/tasks')) ?? '';
+    expect(taskRequest).toContain('projectId=p1');
+    expect(taskRequest).toContain('includeAllStatuses=true');
+    expect(taskRequest).toContain('assigneeId=u1');
+    expect(taskRequest).not.toContain('workspaceId=');
+  });
+});

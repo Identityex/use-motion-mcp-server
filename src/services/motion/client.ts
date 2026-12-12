@@ -17,6 +17,11 @@ import { collectMotionList } from './list-response.js';
 // Initialize rate limit tracker
 const rateLimitTracker = createRateLimitTracker();
 
+export interface MotionTaskListFilters {
+  readonly assigneeId?: string;
+  readonly includeAllStatuses?: boolean;
+}
+
 export interface MotionClientConfig {
   apiKey: string;
   baseUrl?: string;
@@ -35,7 +40,7 @@ export interface MotionClient {
   deleteProject(projectId: string): Promise<void>;
   
   // Task operations
-  getTasks(workspaceId?: string, projectId?: string): Promise<MotionTask[]>;
+  getTasks(workspaceId?: string, projectId?: string, filters?: MotionTaskListFilters): Promise<MotionTask[]>;
   createTask(data: CreateTaskRequest): Promise<MotionTask>;
   updateTask(taskId: string, data: UpdateTaskRequest): Promise<MotionTask>;
   deleteTask(taskId: string): Promise<void>;
@@ -261,10 +266,18 @@ export async function createMotionClient(config: MotionClientConfig): Promise<Mo
     },
 
     // Task operations
-    async getTasks(workspaceId?: string, projectId?: string): Promise<MotionTask[]> {
+    async getTasks(
+      workspaceId?: string,
+      projectId?: string,
+      filters: MotionTaskListFilters = {}
+    ): Promise<MotionTask[]> {
       const params: Record<string, string> = {};
       if (workspaceId) params.workspaceId = workspaceId;
       if (projectId) params.projectId = projectId;
+      if (filters.assigneeId) params.assigneeId = filters.assigneeId;
+      // Without this, Motion only returns tasks in each workspace's default status
+      // (usually "Todo"), which hides Backlog, In Progress, Blocked and finished work.
+      if (filters.includeAllStatuses) params.includeAllStatuses = 'true';
       return listAll<MotionTask>('/tasks', 'tasks', params, 'getTasks');
     },
 
