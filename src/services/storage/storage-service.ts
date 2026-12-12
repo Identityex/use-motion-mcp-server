@@ -1,7 +1,7 @@
 // Storage Service
 // Manages local file storage for projects and tasks
 
-import * as fs from 'fs-extra';
+import fs from 'fs-extra';
 import * as path from 'path';
 import matter from 'gray-matter';
 import { 

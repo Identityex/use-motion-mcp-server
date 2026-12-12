@@ -35,6 +35,7 @@ export interface MotionClient {
   
   // Project operations
   getProjects(workspaceId?: string): Promise<MotionProject[]>;
+  getProject(projectId: string): Promise<MotionProject>;
   createProject(data: CreateProjectRequest): Promise<MotionProject>;
   updateProject(projectId: string, data: Partial<CreateProjectRequest>): Promise<MotionProject>;
   deleteProject(projectId: string): Promise<void>;
@@ -44,7 +45,9 @@ export interface MotionClient {
   createTask(data: CreateTaskRequest): Promise<MotionTask>;
   updateTask(taskId: string, data: UpdateTaskRequest): Promise<MotionTask>;
   deleteTask(taskId: string): Promise<void>;
+  getTask(taskId: string): Promise<MotionTask>;
   moveTask(taskId: string, projectId: string | null): Promise<MotionTask>;
+  moveTaskToWorkspace(taskId: string, workspaceId: string): Promise<MotionTask>;
   
   // User operations
   getUsers(workspaceId?: string): Promise<MotionUser[]>;
@@ -175,6 +178,26 @@ export async function createMotionClient(config: MotionClientConfig): Promise<Mo
     }))!;
   }
 
+  async function sendTaskChange(
+    label: string,
+    send: () => Promise<{ data: MotionTask }>
+  ): Promise<MotionTask> {
+    return (await queue.add(async () => {
+      const response = await pRetry(send, {
+        retries: 2,
+        factor: 2,
+        onFailedAttempt: (error: any) => {
+          logger.warn(`${label} attempt failed`, {
+            attempt: error.attemptNumber,
+            retriesLeft: error.retriesLeft,
+            error: error.message,
+          });
+        },
+      });
+      return response.data;
+    }))!;
+  }
+
   function listAll<T>(path: string, itemsKey: string, params: Record<string, string>, label: string): Promise<T[]> {
     return collectMotionList<T>(
       cursor => getOne<unknown>(path, label, cursor ? { ...params, cursor } : params),
@@ -204,6 +227,10 @@ export async function createMotionClient(config: MotionClientConfig): Promise<Mo
         );
       }
       return projects;
+    },
+
+    async getProject(projectId: string): Promise<MotionProject> {
+      return getOne<MotionProject>(`/projects/${encodeURIComponent(projectId)}`, 'getProject');
     },
 
     async createProject(data: CreateProjectRequest): Promise<MotionProject> {
@@ -340,24 +367,22 @@ export async function createMotionClient(config: MotionClientConfig): Promise<Mo
       });
     },
 
+    async getTask(taskId: string): Promise<MotionTask> {
+      return getOne<MotionTask>(`/tasks/${encodeURIComponent(taskId)}`, 'getTask');
+    },
+
+    // Motion sets a task's project through the ordinary task update; its /move
+    // endpoint only moves a task to another workspace.
     async moveTask(taskId: string, projectId: string | null): Promise<MotionTask> {
-      return (await queue.add(async () => {
-        const response = await pRetry(
-          () => http.patch<MotionTask>(`/tasks/${taskId}/move`, { projectId }),
-          {
-            retries: 2,
-            factor: 2,
-            onFailedAttempt: (error: any) => {
-              logger.warn('moveTask attempt failed', {
-                attempt: error.attemptNumber,
-                retriesLeft: error.retriesLeft,
-                error: error.message,
-              });
-            },
-          }
-        );
-        return response.data;
-      }))!;
+      return sendTaskChange('moveTask', () =>
+        http.patch<MotionTask>(`/tasks/${encodeURIComponent(taskId)}`, { projectId })
+      );
+    },
+
+    async moveTaskToWorkspace(taskId: string, workspaceId: string): Promise<MotionTask> {
+      return sendTaskChange('moveTaskToWorkspace', () =>
+        http.patch<MotionTask>(`/tasks/${encodeURIComponent(taskId)}/move`, { workspaceId })
+      );
     },
 
     // User operations

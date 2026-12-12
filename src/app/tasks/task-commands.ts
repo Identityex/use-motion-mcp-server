@@ -61,46 +61,15 @@ export function createTaskCommands(deps: {
         taskData = { ...req, description: enhanced };
       }
       
-      // Use transaction for atomic operation
-      const transaction = new Transaction();
-      let createdTask: MotionTask | undefined;
-      
-      // Add Motion API creation
-      transaction.add(
-        'createMotionTask',
-        async () => {
-          createdTask = await deps.services.motionService.createTask(taskData);
-          return createdTask;
-        },
-        async () => {
-          // Rollback: delete the task from Motion if it was created
-          if (createdTask) {
-            await deps.services.motionService.deleteTask(createdTask.id);
-          }
-        }
-      );
-      
-      // Add local storage save if project is bound
+      const createdTask = await deps.services.motionService.createTask(taskData);
+
+      // The local copy is only a cache: a failure to write it must not undo the
+      // task that now exists in Motion.
       if (req.projectId) {
-        transaction.add(
-          'saveToLocalStorage',
-          async () => {
-            if (!createdTask) throw new Error('Task not created');
-            await deps.services.storageService.saveTask(req.projectId!, createdTask);
-          },
-          async () => {
-            // Rollback: remove from local storage
-            if (createdTask && req.projectId) {
-              await deps.services.storageService.deleteTask(req.projectId, createdTask.id);
-            }
-          }
-        );
+        await saveLocalCopy(deps.services.storageService, req.projectId, createdTask);
       }
-      
-      // Execute transaction
-      await transaction.commit();
-      
-      return transaction.getResult<MotionTask>('createMotionTask')!;
+
+      return createdTask;
     },
 
     updateTask: async (req) => {
@@ -206,14 +175,14 @@ export function createTaskCommands(deps: {
       // Move task to new project
       const task = await deps.services.motionService.moveTask(req.taskId, req.targetProjectId);
       
-      // Update local storage
-      if (task.projectId) {
-        await deps.services.storageService.saveTask(task.projectId, task);
+      const newProjectId = task.projectId || req.targetProjectId;
+      if (newProjectId) {
+        await saveLocalCopy(deps.services.storageService, newProjectId, task);
       }
-      
+
       return {
         taskId: task.id,
-        newProjectId: task.projectId || req.targetProjectId,
+        newProjectId,
       };
     },
 
@@ -274,4 +243,14 @@ export function createTaskCommands(deps: {
       };
     },
   };
+}
+async function saveLocalCopy(storageService: StorageService, projectId: string, task: MotionTask): Promise<void> {
+  try {
+    await storageService.saveTask(projectId, task);
+  } catch (error) {
+    console.error('Could not save the local copy of a Motion task', {
+      taskId: task.id,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
 }
