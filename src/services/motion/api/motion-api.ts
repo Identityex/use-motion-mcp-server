@@ -17,6 +17,7 @@ import type {
   MotionRecurringTaskInfo,
   MotionScheduleInfo,
   MotionStatusInfo,
+  MotionTaskChanges,
   MotionTaskFields,
   MotionTaskInfo,
   MotionTaskQuery,
@@ -31,7 +32,7 @@ export interface MotionApi {
     readonly list: (query: MotionTaskQuery) => Promise<MotionTaskInfo[]>;
     readonly get: (taskId: string) => Promise<MotionTaskInfo>;
     readonly create: (fields: MotionTaskFields) => Promise<MotionTaskInfo>;
-    readonly update: (taskId: string, fields: MotionTaskFields) => Promise<MotionTaskInfo>;
+    readonly update: (taskId: string, changes: MotionTaskChanges) => Promise<MotionTaskInfo>;
     readonly remove: (taskId: string) => Promise<void>;
     readonly moveToWorkspace: (taskId: string, workspaceId: string, assigneeId?: string) => Promise<MotionTaskInfo>;
     readonly unassign: (taskId: string) => Promise<void>;
@@ -101,8 +102,8 @@ export function createMotionApi(client: MotionClient): MotionApi {
         }),
       get: taskId => get<MotionTaskInfo>(`/tasks/${id(taskId)}`, 'get task'),
       create: fields => client.send({ method: 'POST', path: '/tasks', body: fields, label: 'create task' }),
-      update: (taskId, fields) =>
-        client.send({ method: 'PATCH', path: `/tasks/${id(taskId)}`, body: fields, label: 'update task' }),
+      update: (taskId, changes) =>
+        client.send({ method: 'PATCH', path: `/tasks/${id(taskId)}`, body: changes, label: 'update task' }),
       remove: taskId => client.send({ method: 'DELETE', path: `/tasks/${id(taskId)}`, label: 'delete task' }),
       moveToWorkspace: (taskId, workspaceId, assigneeId) =>
         client.send({

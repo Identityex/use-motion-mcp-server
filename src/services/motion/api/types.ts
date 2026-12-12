@@ -105,7 +105,7 @@ export interface MotionAutoSchedule {
   readonly schedule?: string;
 }
 
-/** The body Motion takes to create a task, and (in full) to update one. */
+/** The body Motion takes to create a task. */
 export interface MotionTaskFields {
   readonly name: string;
   readonly workspaceId: string;
@@ -119,6 +119,13 @@ export interface MotionTaskFields {
   readonly labels?: readonly string[];
   readonly assigneeId?: string | null;
 }
+
+/**
+ * The body Motion takes to update a task. Motion's reference lists workspaceId
+ * here too, but the live API refuses it ("property workspaceId should not
+ * exist"); a task changes workspace only through the move endpoint.
+ */
+export type MotionTaskChanges = Partial<Omit<MotionTaskFields, 'workspaceId'>>;
 
 export interface MotionTaskQuery {
   readonly workspaceId?: string;
