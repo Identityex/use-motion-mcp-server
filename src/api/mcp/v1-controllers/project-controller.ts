@@ -1,117 +1,36 @@
 // Project Controller
-// MCP tool handlers for Project domain operations
+// MCP tool handlers for projects: Motion reads and creates, plus binding a
+// project to this server's local copies.
 
-import { MotionCommands } from '../../../app/motion/motion-commands.js';
-import { MotionQueries } from '../../../app/motion/motion-queries.js';
-import { ProjectCommands } from '../../../app/projects/project-commands.js';
+import type { MotionProjects } from '../../../app/projects/motion-projects.js';
+import type { ProjectCommands } from '../../../app/projects/project-commands.js';
+import { describeProject } from '../../../app/tasks/task-shapes.js';
 import { ProjectController } from '../v1-routes/routes/ProjectControllerRoutes.js';
+import { answer } from './tool-response.js';
 
 export function createProjectController(deps: {
   readonly app: {
-    readonly motionQueries: MotionQueries;
-    readonly motionCommands: MotionCommands;
+    readonly motionProjects: MotionProjects;
     readonly projectCommands: ProjectCommands;
   };
 }): ProjectController {
+  const { motionProjects, projectCommands } = deps.app;
+
   return {
-    listProjects: async (req) => {
-      try {
-        const projects = await deps.app.motionQueries.listProjects(req);
-        
-        return {
-          content: [{
-            type: 'text',
-            text: JSON.stringify({
-              success: true,
-              data: projects,
-              count: projects.length,
-            }, null, 2),
-          }],
-        };
-      } catch (error) {
-        return {
-          content: [{
-            type: 'text',
-            text: `Error listing projects: ${error instanceof Error ? error.message : String(error)}`,
-          }],
-          isError: true,
-        };
-      }
-    },
+    listProjects: ({ workspaceId }) =>
+      answer('list projects', async () => {
+        const projects = await motionProjects.list(workspaceId);
+        return { projects: projects.map(describeProject), count: projects.length };
+      }),
 
-    createProject: async (req) => {
-      try {
-        const project = await deps.app.motionCommands.createProject(req);
-        
-        return {
-          content: [{
-            type: 'text',
-            text: JSON.stringify({
-              success: true,
-              message: `Project "${project.name}" created successfully`,
-              data: project,
-            }, null, 2),
-          }],
-        };
-      } catch (error) {
-        return {
-          content: [{
-            type: 'text',
-            text: `Error creating project: ${error instanceof Error ? error.message : String(error)}`,
-          }],
-          isError: true,
-        };
-      }
-    },
+    getProject: ({ projectId }) =>
+      answer('get the project', async () => describeProject(await motionProjects.get(projectId))),
 
-    bindProject: async (req) => {
-      try {
-        const result = await deps.app.projectCommands.bindProject(req);
-        
-        return {
-          content: [{
-            type: 'text',
-            text: JSON.stringify({
-              success: true,
-              message: `Project ${result.projectId} bound to local storage`,
-              data: result,
-            }, null, 2),
-          }],
-        };
-      } catch (error) {
-        return {
-          content: [{
-            type: 'text',
-            text: `Error binding project: ${error instanceof Error ? error.message : String(error)}`,
-          }],
-          isError: true,
-        };
-      }
-    },
+    createProject: request =>
+      answer('create the project', async () => describeProject(await motionProjects.create(request))),
 
-    syncProject: async (req) => {
-      try {
-        const result = await deps.app.projectCommands.syncProject(req);
-        
-        return {
-          content: [{
-            type: 'text',
-            text: JSON.stringify({
-              success: true,
-              message: `Synced ${result.syncedTasks} tasks for project ${result.projectId}`,
-              data: result,
-            }, null, 2),
-          }],
-        };
-      } catch (error) {
-        return {
-          content: [{
-            type: 'text',
-            text: `Error syncing project: ${error instanceof Error ? error.message : String(error)}`,
-          }],
-          isError: true,
-        };
-      }
-    },
+    bindProject: request => answer('bind the project', () => projectCommands.bindProject(request)),
+
+    syncProject: request => answer('sync the project', () => projectCommands.syncProject(request)),
   };
 }

@@ -8,19 +8,27 @@ import { MCPToolResponse } from '../models';
  */
 export interface TaskController {
   /**
-   * Create a new task
+   * Create a task
+   * 
    */
   createTask: (req: {
     name: string;
-    description?: string;
-    priority?: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
-    enrich?: boolean;
     projectId?: string;
-    duration?: number;
+    workspaceId?: string;
+    description?: string;
+    priority?: 'ASAP' | 'HIGH' | 'MEDIUM' | 'LOW' | 'URGENT';
+    status?: string;
     dueDate?: string;
+    duration?: number | 'NONE' | 'REMINDER';
+    labels?: Array<string>;
+    assigneeId?: string;
+    autoScheduled?: { startDate?: string; deadlineType?: 'HARD' | 'SOFT' | 'NONE'; schedule?: string } | null;
+    unassigned?: boolean;
+    enrich?: boolean;
   }) => Promise<MCPToolResponse>;
   /**
-   * Create multiple tasks from goals
+   * Create several tasks from a goal
+   * 
    */
   batchCreateTasks: (req: {
     goal: string;
@@ -30,16 +38,22 @@ export interface TaskController {
   }) => Promise<MCPToolResponse>;
   /**
    * List and filter tasks
+   * 
    */
   listTasks: (req: {
+    workspaceId?: string;
     projectId?: string;
-    status?: 'TODO' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
-    priority?: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+    assigneeId?: string;
+    label?: string;
+    name?: string;
+    status?: string;
+    priority?: 'ASAP' | 'HIGH' | 'MEDIUM' | 'LOW' | 'URGENT';
     limit?: number;
     cursor?: string;
   }) => Promise<MCPToolResponse>;
   /**
-   * Search tasks in local storage
+   * Search locally saved tasks
+   * 
    */
   searchTasks: (req: {
     query: string;
@@ -47,29 +61,38 @@ export interface TaskController {
     status?: 'TODO' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
   }) => Promise<MCPToolResponse>;
   /**
-   * Update task properties
+   * Update a task
+   * 
    */
   updateTask: (req: {
     taskId: string;
     name?: string;
+    projectId?: string;
     description?: string;
-    status?: 'TODO' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
-    priority?: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
-    duration?: number;
+    priority?: 'ASAP' | 'HIGH' | 'MEDIUM' | 'LOW' | 'URGENT';
+    status?: string;
     dueDate?: string;
+    duration?: number | 'NONE' | 'REMINDER';
+    labels?: Array<string>;
+    assigneeId?: string;
+    autoScheduled?: { startDate?: string; deadlineType?: 'HARD' | 'SOFT' | 'NONE'; schedule?: string } | null;
   }) => Promise<MCPToolResponse>;
   /**
-   * Mark tasks as completed
+   * Complete a task
+   * 
    */
   completeTask: (req: {
     taskId: string;
   }) => Promise<MCPToolResponse>;
   /**
-   * Move task to different project
+   * Move a task
+   * 
    */
   moveTask: (req: {
     taskId: string;
-    targetProjectId: string;
+    targetProjectId?: string;
+    targetWorkspaceId?: string;
+    assigneeId?: string;
   }) => Promise<MCPToolResponse>;
   /**
    * AI-enhance task descriptions
@@ -82,6 +105,27 @@ export interface TaskController {
    * Analyze task complexity
    */
   analyzeTask: (req: {
+    taskId: string;
+  }) => Promise<MCPToolResponse>;
+  /**
+   * Get a task
+   * 
+   */
+  getTask: (req: {
+    taskId: string;
+  }) => Promise<MCPToolResponse>;
+  /**
+   * Delete a task
+   * 
+   */
+  deleteTask: (req: {
+    taskId: string;
+  }) => Promise<MCPToolResponse>;
+  /**
+   * Unassign a task
+   * 
+   */
+  unassignTask: (req: {
     taskId: string;
   }) => Promise<MCPToolResponse>;
 }
@@ -99,4 +143,7 @@ export const TaskToolNames = {
   moveTask: 'motion_task_move',
   enrichTask: 'motion_task_enrich',
   analyzeTask: 'motion_task_analyze',
+  getTask: 'motion_task_get',
+  deleteTask: 'motion_task_delete',
+  unassignTask: 'motion_task_unassign',
 } as const;

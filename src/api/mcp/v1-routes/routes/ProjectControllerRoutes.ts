@@ -8,20 +8,25 @@ import { MCPToolResponse } from '../models';
  */
 export interface ProjectController {
   /**
-   * List all projects with pagination
+   * List projects
+   * 
    */
   listProjects: (req: {
     workspaceId?: string;
-    limit?: number;
-    cursor?: string;
   }) => Promise<MCPToolResponse>;
   /**
-   * Create a new project
+   * Create a project
+   * 
    */
   createProject: (req: {
     name: string;
-    description?: string;
     workspaceId?: string;
+    description?: string;
+    dueDate?: string;
+    priority?: 'ASAP' | 'HIGH' | 'MEDIUM' | 'LOW' | 'URGENT';
+    labels?: Array<string>;
+    projectDefinitionId?: string;
+    stages?: Array<{ stageDefinitionId: string; dueDate: string; variableInstances?: Array<{ variableName: string; value: string }> }>;
   }) => Promise<MCPToolResponse>;
   /**
    * Bind project to local storage
@@ -36,6 +41,13 @@ export interface ProjectController {
     projectId: string;
     force?: boolean;
   }) => Promise<MCPToolResponse>;
+  /**
+   * Get a project
+   * 
+   */
+  getProject: (req: {
+    projectId: string;
+  }) => Promise<MCPToolResponse>;
 }
 
 /**
@@ -46,4 +58,5 @@ export const ProjectToolNames = {
   createProject: 'motion_project_create',
   bindProject: 'motion_project_bind',
   syncProject: 'motion_project_sync',
+  getProject: 'motion_project_get',
 } as const;

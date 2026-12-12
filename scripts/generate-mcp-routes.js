@@ -88,29 +88,86 @@ routeFiles.forEach(file => {
 
 // Helper function to map OpenAPI types to TypeScript
 function mapSchemaTypeToTS(schema) {
+  if (!schema) return 'any';
+  if (schema.oneOf || schema.anyOf) {
+    return (schema.oneOf || schema.anyOf).map(mapSchemaTypeToTS).join(' | ');
+  }
   if (schema.type === 'string') {
     return schema.enum ? schema.enum.map(v => `'${v}'`).join(' | ') : 'string';
   }
   if (schema.type === 'number' || schema.type === 'integer') return 'number';
   if (schema.type === 'boolean') return 'boolean';
   if (schema.type === 'array') return `Array<${mapSchemaTypeToTS(schema.items)}>`;
-  if (schema.type === 'object') return 'Record<string, any>';
+  if (schema.type === 'object') {
+    if (!schema.properties) return 'Record<string, any>';
+    const fields = Object.entries(schema.properties).map(([name, prop]) => {
+      const optional = schema.required?.includes(name) ? '' : '?';
+      return `${name}${optional}: ${mapSchemaTypeToTS(prop)}`;
+    });
+    const nullable = schema.nullable ? ' | null' : '';
+    return `{ ${fields.join('; ')} }${nullable}`;
+  }
   if (schema.$ref) {
     const refName = schema.$ref.split('/').pop();
     // Map ID types and other simple types to string
     if (refName.endsWith('ID') || refName === 'Timestamp') {
       return 'string';
     }
-    // Map Priority and Status enums inline
-    if (refName === 'Priority') {
-      return "'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT'";
-    }
-    if (refName === 'Status' || refName === 'TaskStatus') {
-      return "'TODO' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED'";
+    // Enums and small shapes defined once in the components are written inline
+    const component = api.components?.schemas?.[refName];
+    if (component && (component.enum || component.oneOf || component.anyOf)) {
+      return mapSchemaTypeToTS(component);
     }
     return refName;
   }
   return 'any';
+}
+
+// Turns a request schema into the JSON Schema an MCP client reads: references are
+// resolved and only the keywords a client understands are kept.
+const JSON_SCHEMA_KEYWORDS = [
+  'type', 'description', 'enum', 'default', 'minimum', 'maximum', 'minLength',
+  'maxLength', 'minItems', 'maxItems', 'pattern', 'format',
+];
+
+function toJsonSchema(schema) {
+  if (!schema) return {};
+  if (schema.$ref) {
+    const refName = schema.$ref.split('/').pop();
+    const resolved = api.components?.schemas?.[refName] || {};
+    const merged = { ...resolved, ...(schema.description ? { description: schema.description } : {}) };
+    return toJsonSchema(merged);
+  }
+  const out = {};
+  for (const keyword of JSON_SCHEMA_KEYWORDS) {
+    if (schema[keyword] !== undefined) out[keyword] = schema[keyword];
+  }
+  if (schema.oneOf) out.oneOf = schema.oneOf.map(toJsonSchema);
+  if (schema.anyOf) out.anyOf = schema.anyOf.map(toJsonSchema);
+  if (schema.items) out.items = toJsonSchema(schema.items);
+  if (schema.properties) {
+    out.properties = Object.fromEntries(
+      Object.entries(schema.properties).map(([name, prop]) => [name, toJsonSchema(prop)])
+    );
+    if (schema.required?.length) out.required = schema.required;
+  }
+  if (schema.additionalProperties !== undefined) {
+    out.additionalProperties =
+      typeof schema.additionalProperties === 'object'
+        ? toJsonSchema(schema.additionalProperties)
+        : schema.additionalProperties;
+  }
+  if (schema.nullable && out.type) out.type = [out.type, 'null'];
+  return out;
+}
+
+// IDs, timestamps and enums are written inline, so they need no import.
+function isInlinedRef(refName) {
+  if (['ProjectID', 'TaskID', 'WorkspaceID', 'UserID', 'Timestamp', 'Status', 'TaskStatus'].includes(refName)) {
+    return true;
+  }
+  const component = api.components?.schemas?.[refName];
+  return Boolean(component && (component.enum || component.oneOf || component.anyOf));
 }
 
 // Resolve schema references
@@ -176,6 +233,7 @@ Object.entries(api.paths || {}).forEach(([path, methods]) => {
         summary: operation.summary,
         description: operation.description,
         parameters,
+        requestSchema: operation.requestBody?.content?.['application/json']?.schema,
         responses: operation.responses,
         mcpTool: tool
       });
@@ -207,51 +265,15 @@ const toolsData = {
   controllers: Object.values(controllers).map(controller => ({
     ...controller,
     operations: controller.operations.map(op => {
-      const requiredParams = op.parameters.filter(p => p.required);
+      const inputSchema = op.requestSchema
+        ? toJsonSchema(op.requestSchema)
+        : { type: 'object', properties: {} };
       return {
         ...op,
-        parameters: op.parameters.map((param, index, array) => {
-          // Process enum values if they exist
-          let enumValues = null;
-          if (param.enum && Array.isArray(param.enum)) {
-            enumValues = param.enum.map((value, idx) => ({
-              value,
-              hasMore: idx < param.enum.length - 1
-            }));
-          }
-          
-          // Format default value based on type
-          let formattedDefault = param.default;
-          if (param.default !== undefined && param.schemaType === 'string') {
-            formattedDefault = `'${param.default}'`;
-          }
-          
-          const result = {
-            ...param,
-            enumValues,
-            hasEnum: !!enumValues,
-            hasMore: index < array.length - 1,
-            default: formattedDefault,
-            // Add boolean flags for template conditionals
-            hasMinimum: param.minimum !== undefined,
-            hasMaximum: param.maximum !== undefined,
-            hasDefault: param.default !== undefined
-          };
-          
-          // Only include minimum/maximum if they are defined
-          if (param.minimum !== undefined) {
-            result.minimum = param.minimum;
-          }
-          if (param.maximum !== undefined) {
-            result.maximum = param.maximum;
-          }
-          
-          return result;
-        }),
-        requiredParams: requiredParams.map((param, index, array) => ({
-          ...param,
-          hasMore: index < array.length - 1
-        }))
+        descriptionJson: JSON.stringify(op.description ? `${op.summary}. ${op.description}`.trim() : op.summary),
+        inputSchemaJson: JSON.stringify({ type: 'object', properties: {}, ...inputSchema }, null, 2)
+          .split('\n')
+          .join('\n    '),
       };
     })
   }))
@@ -345,14 +367,14 @@ function prepareModelData(name, schema, allSchemas) {
       if (prop.$ref) {
         const refName = prop.$ref.split('/').pop();
         // Only add to imports if it's not a simple type we map inline
-        if (!['ProjectID', 'TaskID', 'WorkspaceID', 'UserID', 'Timestamp', 'Priority', 'Status', 'TaskStatus'].includes(refName)) {
+        if (!isInlinedRef(refName)) {
           imports.add(refName);
         }
         type = mapSchemaTypeToTS(prop);
       } else if (prop.type === 'array' && prop.items?.$ref) {
         // Check for array items that reference models
         const refName = prop.items.$ref.split('/').pop();
-        if (!['ProjectID', 'TaskID', 'WorkspaceID', 'UserID', 'Timestamp', 'Priority', 'Status', 'TaskStatus'].includes(refName)) {
+        if (!isInlinedRef(refName)) {
           imports.add(refName);
         }
         type = `Array<${mapSchemaTypeToTS(prop.items)}>`;

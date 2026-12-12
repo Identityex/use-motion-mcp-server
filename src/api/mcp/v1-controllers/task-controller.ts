@@ -1,167 +1,86 @@
 // Task Controller
-// MCP tool handlers for Task domain operations
+// MCP tool handlers for tasks: reads and writes in Motion, plus the AI-assisted
+// helpers.
 
-import { TaskCommands } from '../../../app/tasks/task-commands.js';
-import { TaskQueries } from '../../../app/tasks/task-queries.js';
-import { wrapController } from '../../../services/utils/error-handler.js';
+import type { MotionTasks } from '../../../app/tasks/motion-tasks.js';
+import type { TaskCommands } from '../../../app/tasks/task-commands.js';
+import type { TaskQueries } from '../../../app/tasks/task-queries.js';
+import { describeTask, summarizeTask, toMotionPriority } from '../../../app/tasks/task-shapes.js';
 import { TaskController } from '../v1-routes/routes/TaskControllerRoutes.js';
+import { answer } from './tool-response.js';
 
 export function createTaskController(deps: {
   readonly app: {
+    readonly motionTasks: MotionTasks;
     readonly taskCommands: TaskCommands;
     readonly taskQueries: TaskQueries;
   };
 }): TaskController {
-  const controller: TaskController = {
-    listTasks: async (req) => {
-      try {
-        console.log('CONTROLLER DEBUG: listTasks called with:', req);
-        const tasks = await deps.app.taskQueries.listTasks(req);
-        console.log('CONTROLLER DEBUG: Got tasks:', tasks.length);
-        
+  const { motionTasks, taskCommands, taskQueries } = deps.app;
+
+  return {
+    listTasks: ({ priority, limit, ...filters }) =>
+      answer('list tasks', async () => {
+        const wantedPriority = toMotionPriority(priority);
+        // Priority isn't a Motion filter, so it's applied here, before paging.
+        const page = wantedPriority
+          ? await motionTasks.list({ ...filters, limit: 10_000, cursor: undefined })
+          : await motionTasks.list({ ...filters, limit: limit ?? 50 });
+        const tasks = wantedPriority
+          ? page.tasks.filter(task => task.priority === wantedPriority)
+          : page.tasks;
+        const shown = wantedPriority ? tasks.slice(0, limit ?? 50) : tasks;
         return {
-          content: [{
-            type: 'text',
-            text: JSON.stringify({
-              success: true,
-              data: tasks,
-              count: tasks.length,
-            }, null, 2),
-          }],
+          tasks: shown.map(summarizeTask),
+          count: shown.length,
+          total: wantedPriority ? tasks.length : page.total,
+          ...(page.nextCursor && !wantedPriority ? { nextCursor: page.nextCursor } : {}),
         };
-      } catch (error) {
-        console.log('CONTROLLER DEBUG: Error in listTasks:', error);
-        
-        return {
-          content: [{
-            type: 'text',
-            text: `CONTROLLER ERROR: ${error instanceof Error ? error.message : String(error)}`,
-          }],
-          isError: true,
-        };
-      }
-    },
+      }),
 
-    createTask: async (req) => {
-      const task = await deps.app.taskCommands.createTask(req);
-      
-      return {
-        content: [{
-          type: 'text',
-          text: JSON.stringify({
-            success: true,
-            message: `Task "${task.name}" created successfully`,
-            data: task,
-          }, null, 2),
-        }],
-      };
-    },
+    getTask: ({ taskId }) => answer('get the task', async () => describeTask(await motionTasks.get(taskId))),
 
-    updateTask: async (req) => {
-      const task = await deps.app.taskCommands.updateTask(req);
-      
-      return {
-        content: [{
-          type: 'text',
-          text: JSON.stringify({
-            success: true,
-            message: `Task "${task.name}" updated successfully`,
-            data: task,
-          }, null, 2),
-        }],
-      };
-    },
+    createTask: request =>
+      answer('create the task', async () => summarizeTask(await taskCommands.createTask(request))),
 
-    batchCreateTasks: async (req) => {
-      const result = await deps.app.taskCommands.batchCreateTasks(req);
-      
-      return {
-        content: [{
-          type: 'text',
-          text: JSON.stringify({
-            success: true,
-            message: `Created ${result.tasks.length} tasks from goal`,
-            data: result,
-          }, null, 2),
-        }],
-      };
-    },
+    updateTask: request =>
+      answer('update the task', async () => summarizeTask(await motionTasks.update(request))),
 
-    searchTasks: async (req) => {
-      const tasks = await deps.app.taskQueries.searchTasks(req);
-      
-      return {
-        content: [{
-          type: 'text',
-          text: JSON.stringify({
-            success: true,
-            data: tasks,
-            count: tasks.length,
-          }, null, 2),
-        }],
-      };
-    },
+    completeTask: ({ taskId }) =>
+      answer('complete the task', async () => summarizeTask(await motionTasks.complete(taskId))),
 
-    completeTask: async (req) => {
-      const result = await deps.app.taskCommands.completeTask(req);
-      
-      return {
-        content: [{
-          type: 'text',
-          text: JSON.stringify({
-            success: true,
-            message: `Task ${result.taskId} marked as completed`,
-            data: result,
-          }, null, 2),
-        }],
-      };
-    },
+    moveTask: ({ taskId, targetProjectId, targetWorkspaceId, assigneeId }) =>
+      answer('move the task', async () => {
+        if (targetProjectId === undefined && !targetWorkspaceId) {
+          throw new Error('Name a targetProjectId or a targetWorkspaceId');
+        }
+        return summarizeTask(
+          await motionTasks.move({ taskId, projectId: targetProjectId, workspaceId: targetWorkspaceId, assigneeId })
+        );
+      }),
 
-    moveTask: async (req) => {
-      const result = await deps.app.taskCommands.moveTask(req);
-      
-      return {
-        content: [{
-          type: 'text',
-          text: JSON.stringify({
-            success: true,
-            message: `Task ${result.taskId} moved to project ${result.newProjectId}`,
-            data: result,
-          }, null, 2),
-        }],
-      };
-    },
+    deleteTask: ({ taskId }) =>
+      answer('delete the task', async () => {
+        await motionTasks.remove(taskId);
+        return { deleted: taskId };
+      }),
 
-    enrichTask: async (req) => {
-      const result = await deps.app.taskCommands.enrichTask(req);
-      
-      return {
-        content: [{
-          type: 'text',
-          text: JSON.stringify({
-            success: true,
-            message: 'Task enriched with AI-generated details',
-            data: result,
-          }, null, 2),
-        }],
-      };
-    },
+    unassignTask: ({ taskId }) =>
+      answer('unassign the task', async () => {
+        await motionTasks.unassign(taskId);
+        return { unassigned: taskId };
+      }),
 
-    analyzeTask: async (req) => {
-      const analysis = await deps.app.taskCommands.analyzeTask(req);
-      
-      return {
-        content: [{
-          type: 'text',
-          text: JSON.stringify({
-            success: true,
-            data: analysis,
-          }, null, 2),
-        }],
-      };
-    },
+    batchCreateTasks: request => answer('create the tasks', () => taskCommands.batchCreateTasks(request)),
+
+    searchTasks: request =>
+      answer('search saved tasks', async () => {
+        const tasks = await taskQueries.searchTasks(request);
+        return { tasks, count: tasks.length };
+      }),
+
+    enrichTask: request => answer('enrich the task', () => taskCommands.enrichTask(request)),
+
+    analyzeTask: request => answer('analyze the task', () => taskCommands.analyzeTask(request)),
   };
-
-  // Wrap all methods with error handling
-  return wrapController(controller, 'TaskController');
 }

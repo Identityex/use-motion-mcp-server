@@ -154,7 +154,14 @@ Complex ID types are mapped to simple strings:
 
 ### Motion API Integration
 
-The motion service integration (created via `createMotionService` function) handles all Motion API interactions:
+`src/services/motion/api/motion-api.ts` has one function per endpoint in Motion's
+public API reference, with the request and response shapes in `api/types.ts`. The
+app modules (`src/app/tasks/motion-tasks.ts`, `projects/motion-projects.ts`,
+`recurring-tasks/`, `comments/`, `custom-fields/`, `reference/`) build on it and
+fill in what Motion requires, such as a task's workspace, its current name and
+status on update, and the workspace's own status names.
+
+The older motion service integration (created via `createMotionService` function) handles all Motion API interactions:
 - Rate limiting (12/min individual, 120/min team accounts) via `MotionClient`
 - Automatic retry with exponential backoff using p-retry
 - Request/response logging with performance tracking
@@ -169,10 +176,11 @@ Handlebars templates use triple mustaches `{{{value}}}` to prevent HTML entity e
 
 ### Adding New MCP Tools
 
-1. Define the tool in `schemas/mcp/v1/mcp-tools.yaml`
+1. Define the tool in `schemas/mcp/v1/mcp-tools.yaml`, with a description on the tool and its fields
 2. Run `make openapi` to regenerate code
 3. Implement the controller method in the appropriate domain controller
-4. Add the tool mapping in `src/server/index.ts`
+4. Add the tool and its zod schema to `toolRegistry` in `src/server/mcp-server.ts`
+5. `__tests__/unit/server/tool-registry.test.ts` fails until the zod schema accepts exactly the fields the YAML describes
 
 ### Creating a New Domain Controller
 

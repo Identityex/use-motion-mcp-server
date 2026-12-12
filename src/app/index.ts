@@ -1,7 +1,5 @@
 // App layer exports
 
-export * from './motion/motion-commands.js';
-export * from './motion/motion-queries.js';
 export * from './projects/project-commands.js';
 export * from './tasks/task-commands.js';
 export * from './tasks/task-queries.js';
@@ -11,3 +9,11 @@ export * from './context/context-commands.js';
 export * from './docs/docs-commands.js';
 export * from './workspace/workspace-commands.js';
 export * from './workspace/workspace-queries.js';
+export * from './tasks/motion-tasks.js';
+export * from './tasks/task-shapes.js';
+export * from './projects/motion-projects.js';
+export * from './recurring-tasks/motion-recurring-tasks.js';
+export * from './comments/motion-comments.js';
+export * from './custom-fields/motion-custom-fields.js';
+export * from './reference/motion-reference.js';
+export * from './workspace/motion-directory.js';

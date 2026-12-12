@@ -43,8 +43,6 @@ function registerHandlers(server: Server, dependencies: Dependencies): void {
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const { name, arguments: args } = request.params;
     
-    const controllers = dependencies.controllers;
-    
     // Generate request ID for tracking
     const requestId = `${Date.now()}-${Math.random().toString(36).substring(7)}`;
     const reqLogger = createRequestLogger(name, requestId);
@@ -54,59 +52,11 @@ function registerHandlers(server: Server, dependencies: Dependencies): void {
     });
 
     try {
-      let response: MCPToolResponse;
-      
-      // Validate and parse arguments based on tool name
-      const validatedArgs = validateToolArguments(name, args || {});
-      
-      // Map tool names to controller methods with validated arguments
-      const toolMap: Record<string, () => Promise<MCPToolResponse>> = {
-        // Project tools
-        'motion_project_list': () => controllers.projectController.listProjects(validatedArgs),
-        'motion_project_create': () => controllers.projectController.createProject(validatedArgs),
-        'motion_project_bind': () => controllers.projectController.bindProject(validatedArgs),
-        'motion_project_sync': () => controllers.projectController.syncProject(validatedArgs),
-        
-        // Task tools
-        'motion_task_create': () => controllers.taskController.createTask(validatedArgs),
-        'motion_task_batch_create': () => controllers.taskController.batchCreateTasks(validatedArgs),
-        'motion_task_list': () => controllers.taskController.listTasks(validatedArgs),
-        'motion_task_search': () => controllers.taskController.searchTasks(validatedArgs),
-        'motion_task_update': () => controllers.taskController.updateTask(validatedArgs),
-        'motion_task_complete': () => controllers.taskController.completeTask(validatedArgs),
-        'motion_task_move': () => controllers.taskController.moveTask(validatedArgs),
-        'motion_task_enrich': () => controllers.taskController.enrichTask(validatedArgs),
-        'motion_task_analyze': () => controllers.taskController.analyzeTask(validatedArgs),
-        
-        // Workflow tools
-        'motion_workflow_plan': () => controllers.workflowController.planWorkflow(validatedArgs),
-        
-        // Sync tools
-        'motion_sync_all': () => controllers.syncController.syncAll(validatedArgs),
-        'motion_sync_check': () => controllers.syncController.checkSync(validatedArgs),
-        
-        // Context tools
-        'motion_context_save': () => controllers.contextController.saveContext(validatedArgs),
-        'motion_context_load': () => controllers.contextController.loadContext(validatedArgs),
-        
-        // Docs tools
-        'motion_docs_create': () => controllers.docsController.createDocs(validatedArgs),
-        'motion_docs_update': () => controllers.docsController.updateDocs(validatedArgs),
-        'motion_status_report': () => controllers.docsController.generateStatusReport(validatedArgs),
-        
-        // Workspace tools
-        'motion_workspace_list': () => controllers.workspaceController.listWorkspaces(validatedArgs),
-        'motion_workspace_set_default': () => controllers.workspaceController.setDefaultWorkspace(validatedArgs),
-        'motion_workspace_get_settings': () => controllers.workspaceController.getWorkspaceSettings(validatedArgs),
-        'motion_workspace_update_settings': () => controllers.workspaceController.updateWorkspaceSettings(validatedArgs),
-      };
-      
-      const handler = toolMap[name];
-      if (!handler) {
+      const tool = toolRegistry(dependencies)[name];
+      if (!tool) {
         throw new McpError(ErrorCode.MethodNotFound, `Unknown tool: ${name}`);
       }
-      
-      response = await handler();
+      const response = await tool.run(validateToolArguments(tool.schema, args || {}));
       
       reqLogger.info('Tool request completed', {
         hasError: response.isError || false,
@@ -140,68 +90,93 @@ function registerHandlers(server: Server, dependencies: Dependencies): void {
   });
 }
 
+interface RegisteredTool {
+  readonly schema: z.ZodSchema;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  readonly run: (args: any) => Promise<MCPToolResponse>;
+}
+
+/**
+ * Every tool the server offers: how its arguments are checked and which
+ * controller answers it. MCPTools (generated from the schemas) describes the
+ * same tools to clients; a test keeps the two lists in step.
+ */
+export function toolRegistry(dependencies: Dependencies): Record<string, RegisteredTool> {
+  const c = dependencies.controllers;
+  return {
+    // Projects
+    motion_project_list: { schema: schemas.listProjectsRequestSchema, run: a => c.projectController.listProjects(a) },
+    motion_project_get: { schema: schemas.getProjectRequestSchema, run: a => c.projectController.getProject(a) },
+    motion_project_create: { schema: schemas.createProjectRequestSchema, run: a => c.projectController.createProject(a) },
+    motion_project_bind: { schema: schemas.bindProjectRequestSchema, run: a => c.projectController.bindProject(a) },
+    motion_project_sync: { schema: schemas.syncProjectRequestSchema, run: a => c.projectController.syncProject(a) },
+
+    // Tasks
+    motion_task_list: { schema: schemas.listTasksRequestSchema, run: a => c.taskController.listTasks(a) },
+    motion_task_get: { schema: schemas.taskIdRequestSchema, run: a => c.taskController.getTask(a) },
+    motion_task_create: { schema: schemas.createTaskRequestSchema, run: a => c.taskController.createTask(a) },
+    motion_task_update: { schema: schemas.updateTaskRequestSchema, run: a => c.taskController.updateTask(a) },
+    motion_task_complete: { schema: schemas.completeTaskRequestSchema, run: a => c.taskController.completeTask(a) },
+    motion_task_move: { schema: schemas.moveTaskRequestSchema, run: a => c.taskController.moveTask(a) },
+    motion_task_delete: { schema: schemas.taskIdRequestSchema, run: a => c.taskController.deleteTask(a) },
+    motion_task_unassign: { schema: schemas.taskIdRequestSchema, run: a => c.taskController.unassignTask(a) },
+    motion_task_batch_create: { schema: schemas.batchCreateTasksRequestSchema, run: a => c.taskController.batchCreateTasks(a) },
+    motion_task_search: { schema: schemas.searchTasksRequestSchema, run: a => c.taskController.searchTasks(a) },
+    motion_task_enrich: { schema: schemas.enrichTaskRequestSchema, run: a => c.taskController.enrichTask(a) },
+    motion_task_analyze: { schema: schemas.analyzeTaskRequestSchema, run: a => c.taskController.analyzeTask(a) },
+
+    // Recurring tasks
+    motion_recurring_task_list: { schema: schemas.workspaceIdRequestSchema, run: a => c.recurringTaskController.listRecurringTasks(a) },
+    motion_recurring_task_create: { schema: schemas.createRecurringTaskRequestSchema, run: a => c.recurringTaskController.createRecurringTask(a) },
+    motion_recurring_task_delete: { schema: schemas.deleteRecurringTaskRequestSchema, run: a => c.recurringTaskController.deleteRecurringTask(a) },
+
+    // Comments
+    motion_comment_list: { schema: schemas.taskIdRequestSchema, run: a => c.commentController.listComments(a) },
+    motion_comment_create: { schema: schemas.createCommentRequestSchema, run: a => c.commentController.createComment(a) },
+
+    // Custom fields
+    motion_custom_field_list: { schema: schemas.requiredWorkspaceIdRequestSchema, run: a => c.customFieldController.listCustomFields(a) },
+    motion_custom_field_create: { schema: schemas.createCustomFieldRequestSchema, run: a => c.customFieldController.createCustomField(a) },
+    motion_custom_field_delete: { schema: schemas.deleteCustomFieldRequestSchema, run: a => c.customFieldController.deleteCustomField(a) },
+    motion_custom_field_set_value: { schema: schemas.setCustomFieldValueRequestSchema, run: a => c.customFieldController.setCustomFieldValue(a) },
+    motion_custom_field_remove_value: { schema: schemas.removeCustomFieldValueRequestSchema, run: a => c.customFieldController.removeCustomFieldValue(a) },
+
+    // Reference data
+    motion_status_list: { schema: schemas.workspaceIdRequestSchema, run: a => c.referenceController.listStatuses(a) },
+    motion_user_list: { schema: schemas.listUsersRequestSchema, run: a => c.referenceController.listUsers(a) },
+    motion_user_me: { schema: schemas.emptyRequestSchema, run: a => c.referenceController.getCurrentUser(a) },
+    motion_schedule_list: { schema: schemas.emptyRequestSchema, run: a => c.referenceController.listSchedules(a) },
+
+    // Workflow
+    motion_workflow_plan: { schema: schemas.planWorkflowRequestSchema, run: a => c.workflowController.planWorkflow(a) },
+
+    // Sync
+    motion_sync_all: { schema: schemas.syncAllRequestSchema, run: a => c.syncController.syncAll(a) },
+    motion_sync_check: { schema: schemas.checkSyncRequestSchema, run: a => c.syncController.checkSync(a) },
+
+    // Context
+    motion_context_save: { schema: schemas.saveContextRequestSchema, run: a => c.contextController.saveContext(a) },
+    motion_context_load: { schema: schemas.loadContextRequestSchema, run: a => c.contextController.loadContext(a) },
+
+    // Docs
+    motion_docs_create: { schema: schemas.createDocsRequestSchema, run: a => c.docsController.createDocs(a) },
+    motion_docs_update: { schema: schemas.updateDocsRequestSchema, run: a => c.docsController.updateDocs(a) },
+    motion_status_report: { schema: schemas.statusReportRequestSchema, run: a => c.docsController.generateStatusReport(a) },
+
+    // Workspaces
+    motion_workspace_list: { schema: schemas.listWorkspacesRequestSchema, run: a => c.workspaceController.listWorkspaces(a) },
+    motion_workspace_set_default: { schema: schemas.setDefaultWorkspaceRequestSchema, run: a => c.workspaceController.setDefaultWorkspace(a) },
+    motion_workspace_get_settings: { schema: schemas.getWorkspaceSettingsRequestSchema, run: a => c.workspaceController.getWorkspaceSettings(a) },
+    motion_workspace_update_settings: { schema: schemas.updateWorkspaceSettingsRequestSchema, run: a => c.workspaceController.updateWorkspaceSettings(a) },
+  };
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function validateToolArguments(toolName: string, args: unknown): any {
-  try {
-    // Map tool names to their validation schemas
-    const schemaMap: Record<string, z.ZodSchema> = {
-      // Project tools
-      'motion_project_list': schemas.listProjectsRequestSchema,
-      'motion_project_create': schemas.createProjectRequestSchema,
-      'motion_project_bind': schemas.bindProjectRequestSchema,
-      'motion_project_sync': schemas.syncProjectRequestSchema,
-      
-      // Task tools
-      'motion_task_create': schemas.createTaskRequestSchema,
-      'motion_task_batch_create': schemas.batchCreateTasksRequestSchema,
-      'motion_task_list': schemas.listTasksRequestSchema,
-      'motion_task_search': schemas.searchTasksRequestSchema,
-      'motion_task_update': schemas.updateTaskRequestSchema,
-      'motion_task_complete': schemas.completeTaskRequestSchema,
-      'motion_task_move': schemas.moveTaskRequestSchema,
-      'motion_task_enrich': schemas.enrichTaskRequestSchema,
-      'motion_task_analyze': schemas.analyzeTaskRequestSchema,
-      
-      // Workflow tools
-      'motion_workflow_plan': schemas.planWorkflowRequestSchema,
-      
-      // Sync tools
-      'motion_sync_all': schemas.syncAllRequestSchema,
-      'motion_sync_check': schemas.checkSyncRequestSchema,
-      
-      // Context tools
-      'motion_context_save': schemas.saveContextRequestSchema,
-      'motion_context_load': schemas.loadContextRequestSchema,
-      
-      // Docs tools
-      'motion_docs_create': schemas.createDocsRequestSchema,
-      'motion_docs_update': schemas.updateDocsRequestSchema,
-      'motion_status_report': schemas.statusReportRequestSchema,
-      
-      // Workspace tools
-      'motion_workspace_list': schemas.listWorkspacesRequestSchema,
-      'motion_workspace_set_default': schemas.setDefaultWorkspaceRequestSchema,
-      'motion_workspace_get_settings': schemas.getWorkspaceSettingsRequestSchema,
-      'motion_workspace_update_settings': schemas.updateWorkspaceSettingsRequestSchema,
-    };
-    
-    const schema = schemaMap[toolName];
-    if (!schema) {
-      throw new McpError(ErrorCode.InvalidRequest, `No validation schema for tool: ${toolName}`);
-    }
-    
-    // Parse and validate the arguments
-    const result = schema.safeParse(args);
-    if (!result.success) {
-      const errors = result.error.errors.map(e => `${e.path.join('.')}: ${e.message}`).join(', ');
-      throw new McpError(ErrorCode.InvalidParams, `Invalid parameters: ${errors}`);
-    }
-    
-    return result.data;
-  } catch (error) {
-    if (error instanceof McpError) {
-      throw error;
-    }
-    throw new McpError(ErrorCode.InvalidParams, `Validation error: ${error instanceof Error ? error.message : String(error)}`);
+function validateToolArguments(schema: z.ZodSchema, args: unknown): any {
+  const result = schema.safeParse(args);
+  if (!result.success) {
+    const errors = result.error.errors.map(e => `${e.path.join('.')}: ${e.message}`).join(', ');
+    throw new McpError(ErrorCode.InvalidParams, `Invalid parameters: ${errors}`);
   }
+  return result.data;
 }

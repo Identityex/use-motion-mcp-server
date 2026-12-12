@@ -5,9 +5,13 @@
 
 
 export interface ListTasksRequest {
+  workspaceId?: string;
   projectId?: string;
-  status?: 'TODO' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
-  priority?: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+  assigneeId?: string;
+  label?: string;
+  name?: string;
+  status?: string;
+  priority?: 'ASAP' | 'HIGH' | 'MEDIUM' | 'LOW' | 'URGENT';
   limit?: number;
   cursor?: string;
 }

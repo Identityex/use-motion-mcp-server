@@ -9,7 +9,7 @@ export interface MotionTask {
   id: string;
   name: string;
   description?: string;
-  priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+  priority: 'ASAP' | 'HIGH' | 'MEDIUM' | 'LOW' | 'URGENT';
   status: MotionStatus;
   assigneeId?: string;
   projectId?: string;

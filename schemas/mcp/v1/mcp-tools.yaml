@@ -37,20 +37,15 @@ components:
 
     Priority:
       type: string
-      enum: [LOW, MEDIUM, HIGH, URGENT]
+      description: "Motion priority. URGENT is accepted as another name for ASAP."
+      enum: [ASAP, HIGH, MEDIUM, LOW, URGENT]
 
     ListProjectsRequest:
       type: object
       properties:
         workspaceId:
           type: string
-        limit:
-          type: integer
-          minimum: 1
-          maximum: 100
-          default: 50
-        cursor:
-          type: string
+          description: "Only this workspace's projects. Leave out to list every workspace's projects."
 
     CreateProjectRequest:
       type: object
@@ -60,10 +55,47 @@ components:
         name:
           type: string
           minLength: 1
-        description:
-          type: string
         workspaceId:
           type: string
+          description: "Workspace for the project. Leave out to use the server's default workspace."
+        description:
+          type: string
+          description: "Project description. Motion accepts HTML."
+        dueDate:
+          type: string
+          description: "Due date, ISO 8601 (for example 2027-01-31)."
+        priority:
+          $ref: '#/components/schemas/Priority'
+        labels:
+          type: array
+          items:
+            type: string
+          description: "Label names to add."
+        projectDefinitionId:
+          type: string
+          description: "A Motion project template's id. Needs stages."
+        stages:
+          type: array
+          description: "Required with projectDefinitionId: one entry per template stage, in order."
+          items:
+            type: object
+            required: [stageDefinitionId, dueDate]
+            properties:
+              stageDefinitionId:
+                type: string
+              dueDate:
+                type: string
+                description: "ISO 8601 date."
+              variableInstances:
+                type: array
+                items:
+                  type: object
+                  required: [variableName, value]
+                  properties:
+                    variableName:
+                      type: string
+                    value:
+                      type: string
 
     BindProjectRequest:
       type: object
@@ -92,21 +124,61 @@ components:
         name:
           type: string
           minLength: 1
+        projectId:
+          type: string
+          description: "Project for the task. Its workspace is used."
+        workspaceId:
+          type: string
+          description: "Workspace for a task with no project. Leave out to use the project's, or the server's default workspace."
         description:
           type: string
+          description: "Task description in GitHub-flavoured Markdown. Motion stores it as HTML."
         priority:
           $ref: '#/components/schemas/Priority'
+        status:
+          type: string
+          description: "TODO, IN_PROGRESS, COMPLETED or CANCELLED, or one of the workspace's own status names (see motion_status_list)."
+        dueDate:
+          type: string
+          description: "Due date and time, ISO 8601. Motion needs it for auto-scheduled tasks."
+        duration:
+          oneOf:
+            - type: integer
+              minimum: 1
+            - type: string
+              enum: [NONE, REMINDER]
+          description: "Minutes, or NONE, or REMINDER."
+        labels:
+          type: array
+          items:
+            type: string
+          description: "Label names. On update this replaces the task's labels."
+        assigneeId:
+          type: string
+          description: "User id (see motion_user_list)."
+        autoScheduled:
+          type: object
+          nullable: true
+          description: "Turns on Motion's auto-scheduling for the task; null turns it off. The task's status must allow auto-scheduling."
+          properties:
+            startDate:
+              type: string
+              description: "ISO 8601 date the task can start."
+            deadlineType:
+              type: string
+              enum: [HARD, SOFT, NONE]
+              default: SOFT
+            schedule:
+              type: string
+              description: "Schedule name, such as Work Hours (see motion_schedule_list)."
+        unassigned:
+          type: boolean
+          default: false
+          description: "Leave the task unassigned. By default it is assigned to the account owner."
         enrich:
           type: boolean
           default: false
-        projectId:
-          type: string
-        duration:
-          type: integer
-          minimum: 0
-        dueDate:
-          type: string
-          format: date-time
+          description: "Have the server's AI expand the description first."
 
     BatchCreateTasksRequest:
       type: object
@@ -130,11 +202,21 @@ components:
     ListTasksRequest:
       type: object
       properties:
+        workspaceId:
+          type: string
         projectId:
           type: string
+        assigneeId:
+          type: string
+        label:
+          type: string
+          description: "Only tasks with this label."
+        name:
+          type: string
+          description: "Only tasks whose name contains this, ignoring case."
         status:
           type: string
-          enum: [TODO, IN_PROGRESS, COMPLETED, CANCELLED]
+          description: "TODO (also Backlog, Blocked, On Hold), IN_PROGRESS, COMPLETED or CANCELLED, or an exact status name. Leave out for every status."
         priority:
           $ref: '#/components/schemas/Priority'
         limit:
@@ -144,6 +226,7 @@ components:
           default: 50
         cursor:
           type: string
+          description: "nextCursor from the previous page."
 
     SearchTasksRequest:
       type: object
@@ -168,19 +251,51 @@ components:
           type: string
         name:
           type: string
+        projectId:
+          type: string
+          nullable: true
+          description: "Project to put the task in, in any workspace; null takes it out of its project."
         description:
           type: string
-        status:
-          type: string
-          enum: [TODO, IN_PROGRESS, COMPLETED, CANCELLED]
+          description: "Task description in GitHub-flavoured Markdown. Motion stores it as HTML."
         priority:
           $ref: '#/components/schemas/Priority'
-        duration:
-          type: integer
-          minimum: 0
+        status:
+          type: string
+          description: "TODO, IN_PROGRESS, COMPLETED or CANCELLED, or one of the workspace's own status names (see motion_status_list)."
         dueDate:
           type: string
-          format: date-time
+          description: "Due date and time, ISO 8601. Motion needs it for auto-scheduled tasks."
+        duration:
+          oneOf:
+            - type: integer
+              minimum: 1
+            - type: string
+              enum: [NONE, REMINDER]
+          description: "Minutes, or NONE, or REMINDER."
+        labels:
+          type: array
+          items:
+            type: string
+          description: "Label names. On update this replaces the task's labels."
+        assigneeId:
+          type: string
+          description: "User id (see motion_user_list)."
+        autoScheduled:
+          type: object
+          nullable: true
+          description: "Turns on Motion's auto-scheduling for the task; null turns it off. The task's status must allow auto-scheduling."
+          properties:
+            startDate:
+              type: string
+              description: "ISO 8601 date the task can start."
+            deadlineType:
+              type: string
+              enum: [HARD, SOFT, NONE]
+              default: SOFT
+            schedule:
+              type: string
+              description: "Schedule name, such as Work Hours (see motion_schedule_list)."
 
     CompleteTaskRequest:
       type: object
@@ -194,12 +309,19 @@ components:
       type: object
       required:
         - taskId
-        - targetProjectId
       properties:
         taskId:
           type: string
         targetProjectId:
           type: string
+          nullable: true
+          description: "Project to move the task into, in any workspace; null takes it out of its project."
+        targetWorkspaceId:
+          type: string
+          description: "Workspace to move the task to, when not moving it into a project."
+        assigneeId:
+          type: string
+          description: "New assignee when the task moves to another workspace."
 
     EnrichTaskRequest:
       type: object
@@ -357,17 +479,214 @@ components:
               type: string
               enum: [openai, anthropic, mock]
 
+    GetProjectRequest:
+      type: object
+      required:
+        - projectId
+      properties:
+        projectId:
+          type: string
+
+    TaskIdRequest:
+      type: object
+      required:
+        - taskId
+      properties:
+        taskId:
+          type: string
+
+    WorkspaceIdRequest:
+      type: object
+      properties:
+        workspaceId:
+          type: string
+          description: "Leave out for every workspace."
+
+    RequiredWorkspaceIdRequest:
+      type: object
+      required:
+        - workspaceId
+      properties:
+        workspaceId:
+          type: string
+
+    EmptyRequest:
+      type: object
+      properties: {}
+
+    ListUsersRequest:
+      type: object
+      properties:
+        workspaceId:
+          type: string
+        teamId:
+          type: string
+
+    CreateRecurringTaskRequest:
+      type: object
+      required:
+        - name
+        - frequency
+      properties:
+        name:
+          type: string
+          minLength: 1
+        frequency:
+          type: string
+          description: "Motion frequency, such as daily_every_week_day, weekly_specific_days_[MO, TH], biweekly_first_week_any_week_day, monthly_1, monthly_first_MO, monthly_last_day_of_month or quarterly_first_day. Day codes: MO TU WE TH FR SA SU."
+        workspaceId:
+          type: string
+          description: "Leave out to use the server's default workspace."
+        assigneeId:
+          type: string
+          description: "Defaults to the account owner."
+        description:
+          type: string
+        priority:
+          type: string
+          enum: [HIGH, MEDIUM]
+          default: MEDIUM
+        duration:
+          oneOf:
+            - type: integer
+              minimum: 1
+            - type: string
+              enum: [REMINDER]
+          description: "Minutes, or REMINDER."
+        deadlineType:
+          type: string
+          enum: [HARD, SOFT]
+          default: SOFT
+        startingOn:
+          type: string
+          description: "ISO 8601 date of the first occurrence."
+        idealTime:
+          type: string
+          description: "Preferred time of day, HH:mm."
+        schedule:
+          type: string
+          description: "Schedule name, default Work Hours."
+
+    DeleteRecurringTaskRequest:
+      type: object
+      required:
+        - recurringTaskId
+      properties:
+        recurringTaskId:
+          type: string
+          description: "The recurring task's id (a task's parentRecurringTaskId)."
+
+    CreateCommentRequest:
+      type: object
+      required:
+        - taskId
+        - content
+      properties:
+        taskId:
+          type: string
+        content:
+          type: string
+          minLength: 1
+          description: "GitHub-flavoured Markdown."
+
+    CustomFieldType:
+      type: string
+      enum: [text, url, date, person, multiPerson, phone, select, multiSelect, number, email, checkbox, relatedTo]
+
+    CreateCustomFieldRequest:
+      type: object
+      required:
+        - workspaceId
+        - name
+        - type
+      properties:
+        workspaceId:
+          type: string
+        name:
+          type: string
+          minLength: 1
+        type:
+          $ref: '#/components/schemas/CustomFieldType'
+        format:
+          type: string
+          enum: [plain, formatted, percent]
+          description: "Number fields only."
+        toggle:
+          type: boolean
+          description: "Checkbox fields only."
+        options:
+          type: array
+          description: "Select and multiSelect fields: the choices."
+          items:
+            type: object
+            required: [value]
+            properties:
+              id:
+                type: string
+              value:
+                type: string
+              color:
+                type: string
+                description: "Hex colour without alpha, such as #3B82F6."
+
+    DeleteCustomFieldRequest:
+      type: object
+      required:
+        - workspaceId
+        - customFieldId
+      properties:
+        workspaceId:
+          type: string
+        customFieldId:
+          type: string
+
+    SetCustomFieldValueRequest:
+      type: object
+      required:
+        - target
+        - targetId
+        - customFieldId
+        - type
+      properties:
+        target:
+          type: string
+          enum: [task, project]
+        targetId:
+          type: string
+          description: "The task's or project's id."
+        customFieldId:
+          type: string
+          description: "The workspace custom field's id (see motion_custom_field_list)."
+        type:
+          $ref: '#/components/schemas/CustomFieldType'
+        value:
+          description: "The value: text, a number, a date string, true or false, an option, or a list for multiSelect and multiPerson. Leave out to clear it."
+
+    RemoveCustomFieldValueRequest:
+      type: object
+      required:
+        - target
+        - targetId
+        - valueId
+      properties:
+        target:
+          type: string
+          enum: [task, project]
+        targetId:
+          type: string
+        valueId:
+          type: string
+          description: "The id of the value set on the task or project."
+
 paths:
   /tools/motion_project_list:
     post:
-      summary: List all projects with pagination
+      summary: List projects
+      description: "Lists Motion projects with their workspace, status and dates. Motion's API can't rename, archive or delete projects."
       operationId: listProjects
       x-mcp-tool:
         controller: ProjectController
         action: list
-        validation:
-          required: []
-          optional: [workspaceId, limit, cursor]
       requestBody:
         content:
           application/json:
@@ -383,14 +702,12 @@ paths:
 
   /tools/motion_project_create:
     post:
-      summary: Create a new project
+      summary: Create a project
+      description: "Creates a Motion project, optionally from a project template."
       operationId: createProject
       x-mcp-tool:
         controller: ProjectController
         action: create
-        validation:
-          required: [name]
-          optional: [description, workspaceId]
       requestBody:
         required: true
         content:
@@ -412,9 +729,6 @@ paths:
       x-mcp-tool:
         controller: ProjectController
         action: bind
-        validation:
-          required: [projectId]
-          optional: []
       requestBody:
         required: true
         content:
@@ -436,9 +750,6 @@ paths:
       x-mcp-tool:
         controller: ProjectController
         action: sync
-        validation:
-          required: [projectId]
-          optional: [force]
       requestBody:
         required: true
         content:
@@ -455,14 +766,12 @@ paths:
 
   /tools/motion_task_create:
     post:
-      summary: Create a new task
+      summary: Create a task
+      description: "Creates a Motion task in a project or workspace. Assigned to the account owner unless unassigned or assigneeId is given."
       operationId: createTask
       x-mcp-tool:
         controller: TaskController
         action: create
-        validation:
-          required: [name]
-          optional: [description, priority, enrich, projectId, duration, dueDate]
       requestBody:
         required: true
         content:
@@ -479,14 +788,12 @@ paths:
 
   /tools/motion_task_batch_create:
     post:
-      summary: Create multiple tasks from goals
+      summary: Create several tasks from a goal
+      description: "Has the server's AI break a goal into tasks and creates them in a project."
       operationId: batchCreateTasks
       x-mcp-tool:
         controller: TaskController
         action: batchCreate
-        validation:
-          required: [goal, projectId]
-          optional: [maxTasks, context]
       requestBody:
         required: true
         content:
@@ -504,13 +811,11 @@ paths:
   /tools/motion_task_list:
     post:
       summary: List and filter tasks
+      description: "Lists Motion tasks in every status, newest first as Motion returns them, in a short form. Use motion_task_get for one task in full."
       operationId: listTasks
       x-mcp-tool:
         controller: TaskController
         action: list
-        validation:
-          required: []
-          optional: [projectId, status, priority, limit, cursor]
       requestBody:
         content:
           application/json:
@@ -526,14 +831,12 @@ paths:
 
   /tools/motion_task_search:
     post:
-      summary: Search tasks in local storage
+      summary: Search locally saved tasks
+      description: "Searches task copies this server saved locally, not Motion itself. Use motion_task_list with name to search Motion."
       operationId: searchTasks
       x-mcp-tool:
         controller: TaskController
         action: search
-        validation:
-          required: [query]
-          optional: [projectId, status]
       requestBody:
         required: true
         content:
@@ -550,14 +853,12 @@ paths:
 
   /tools/motion_task_update:
     post:
-      summary: Update task properties
+      summary: Update a task
+      description: "Changes a Motion task. Only the fields given change; projectId can name a project in another workspace."
       operationId: updateTask
       x-mcp-tool:
         controller: TaskController
         action: update
-        validation:
-          required: [taskId]
-          optional: [name, description, status, priority, duration, dueDate]
       requestBody:
         required: true
         content:
@@ -574,14 +875,12 @@ paths:
 
   /tools/motion_task_complete:
     post:
-      summary: Mark tasks as completed
+      summary: Complete a task
+      description: "Sets a task to its workspace's completed status."
       operationId: completeTask
       x-mcp-tool:
         controller: TaskController
         action: complete
-        validation:
-          required: [taskId]
-          optional: []
       requestBody:
         required: true
         content:
@@ -598,14 +897,12 @@ paths:
 
   /tools/motion_task_move:
     post:
-      summary: Move task to different project
+      summary: Move a task
+      description: "Moves a task into a project or another workspace."
       operationId: moveTask
       x-mcp-tool:
         controller: TaskController
         action: move
-        validation:
-          required: [taskId, targetProjectId]
-          optional: []
       requestBody:
         required: true
         content:
@@ -627,9 +924,6 @@ paths:
       x-mcp-tool:
         controller: TaskController
         action: enrich
-        validation:
-          required: [taskId]
-          optional: [context]
       requestBody:
         required: true
         content:
@@ -651,9 +945,6 @@ paths:
       x-mcp-tool:
         controller: TaskController
         action: analyze
-        validation:
-          required: [taskId]
-          optional: []
       requestBody:
         required: true
         content:
@@ -675,9 +966,6 @@ paths:
       x-mcp-tool:
         controller: WorkflowController
         action: plan
-        validation:
-          required: [goal, projectId]
-          optional: [context, constraints]
       requestBody:
         required: true
         content:
@@ -699,9 +987,6 @@ paths:
       x-mcp-tool:
         controller: SyncController
         action: syncAll
-        validation:
-          required: []
-          optional: [force]
       requestBody:
         content:
           application/json:
@@ -722,9 +1007,6 @@ paths:
       x-mcp-tool:
         controller: SyncController
         action: check
-        validation:
-          required: []
-          optional: [projectId]
       requestBody:
         content:
           application/json:
@@ -745,9 +1027,6 @@ paths:
       x-mcp-tool:
         controller: ContextController
         action: save
-        validation:
-          required: [projectId, context]
-          optional: []
       requestBody:
         required: true
         content:
@@ -769,9 +1048,6 @@ paths:
       x-mcp-tool:
         controller: ContextController
         action: load
-        validation:
-          required: [projectId]
-          optional: []
       requestBody:
         required: true
         content:
@@ -793,9 +1069,6 @@ paths:
       x-mcp-tool:
         controller: DocsController
         action: create
-        validation:
-          required: [projectId, type]
-          optional: [template]
       requestBody:
         required: true
         content:
@@ -817,9 +1090,6 @@ paths:
       x-mcp-tool:
         controller: DocsController
         action: update
-        validation:
-          required: [projectId, docId, content]
-          optional: []
       requestBody:
         required: true
         content:
@@ -841,9 +1111,6 @@ paths:
       x-mcp-tool:
         controller: DocsController
         action: statusReport
-        validation:
-          required: [projectId]
-          optional: [format, includeMetrics]
       requestBody:
         required: true
         content:
@@ -865,9 +1132,6 @@ paths:
       x-mcp-tool:
         controller: WorkspaceController
         action: list
-        validation:
-          required: []
-          optional: [limit, cursor]
       requestBody:
         content:
           application/json:
@@ -888,9 +1152,6 @@ paths:
       x-mcp-tool:
         controller: WorkspaceController
         action: setDefault
-        validation:
-          required: [workspaceId]
-          optional: []
       requestBody:
         required: true
         content:
@@ -912,9 +1173,6 @@ paths:
       x-mcp-tool:
         controller: WorkspaceController
         action: getSettings
-        validation:
-          required: []
-          optional: [workspaceId]
       requestBody:
         content:
           application/json:
@@ -935,9 +1193,6 @@ paths:
       x-mcp-tool:
         controller: WorkspaceController
         action: updateSettings
-        validation:
-          required: [workspaceId]
-          optional: [settings]
       requestBody:
         required: true
         content:
@@ -947,6 +1202,402 @@ paths:
       responses:
         '200':
           description: Workspace settings updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPToolResponse'
+
+  /tools/motion_project_get:
+    post:
+      summary: Get a project
+      description: "Reads one Motion project in full, including custom field values."
+      operationId: getProject
+      x-mcp-tool:
+        controller: ProjectController
+        action: get
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GetProjectRequest'
+      responses:
+        '200':
+          description: Get a project
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPToolResponse'
+
+  /tools/motion_task_get:
+    post:
+      summary: Get a task
+      description: "Reads one Motion task in full: description, schedule chunks, assignees and custom field values."
+      operationId: getTask
+      x-mcp-tool:
+        controller: TaskController
+        action: get
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskIdRequest'
+      responses:
+        '200':
+          description: Get a task
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPToolResponse'
+
+  /tools/motion_task_delete:
+    post:
+      summary: Delete a task
+      description: "Deletes a Motion task for good. It cannot be undone."
+      operationId: deleteTask
+      x-mcp-tool:
+        controller: TaskController
+        action: delete
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskIdRequest'
+      responses:
+        '200':
+          description: Delete a task
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPToolResponse'
+
+  /tools/motion_task_unassign:
+    post:
+      summary: Unassign a task
+      description: "Removes the assignee from a Motion task."
+      operationId: unassignTask
+      x-mcp-tool:
+        controller: TaskController
+        action: unassign
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskIdRequest'
+      responses:
+        '200':
+          description: Unassign a task
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPToolResponse'
+
+  /tools/motion_recurring_task_list:
+    post:
+      summary: List recurring tasks
+      description: "Lists Motion's recurring task series."
+      operationId: listRecurringTasks
+      x-mcp-tool:
+        controller: RecurringTaskController
+        action: list
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkspaceIdRequest'
+      responses:
+        '200':
+          description: List recurring tasks
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPToolResponse'
+
+  /tools/motion_recurring_task_create:
+    post:
+      summary: Create a recurring task
+      description: "Creates a repeating Motion task. Motion's API can't add a recurring task to a project or change one after it's made."
+      operationId: createRecurringTask
+      x-mcp-tool:
+        controller: RecurringTaskController
+        action: create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRecurringTaskRequest'
+      responses:
+        '200':
+          description: Create a recurring task
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPToolResponse'
+
+  /tools/motion_recurring_task_delete:
+    post:
+      summary: Delete a recurring task
+      description: "Deletes a recurring task series for good."
+      operationId: deleteRecurringTask
+      x-mcp-tool:
+        controller: RecurringTaskController
+        action: delete
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteRecurringTaskRequest'
+      responses:
+        '200':
+          description: Delete a recurring task
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPToolResponse'
+
+  /tools/motion_comment_list:
+    post:
+      summary: List comments on a task
+      description: "Lists the comments on a Motion task, oldest first."
+      operationId: listComments
+      x-mcp-tool:
+        controller: CommentController
+        action: list
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskIdRequest'
+      responses:
+        '200':
+          description: List comments on a task
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPToolResponse'
+
+  /tools/motion_comment_create:
+    post:
+      summary: Comment on a task
+      description: "Adds a comment to a Motion task as the account owner."
+      operationId: createComment
+      x-mcp-tool:
+        controller: CommentController
+        action: create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCommentRequest'
+      responses:
+        '200':
+          description: Comment on a task
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPToolResponse'
+
+  /tools/motion_custom_field_list:
+    post:
+      summary: List custom fields
+      description: "Lists a workspace's custom fields (Motion beta API)."
+      operationId: listCustomFields
+      x-mcp-tool:
+        controller: CustomFieldController
+        action: list
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequiredWorkspaceIdRequest'
+      responses:
+        '200':
+          description: List custom fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPToolResponse'
+
+  /tools/motion_custom_field_create:
+    post:
+      summary: Create a custom field
+      description: "Adds a custom field to a workspace (Motion beta API)."
+      operationId: createCustomField
+      x-mcp-tool:
+        controller: CustomFieldController
+        action: create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCustomFieldRequest'
+      responses:
+        '200':
+          description: Create a custom field
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPToolResponse'
+
+  /tools/motion_custom_field_delete:
+    post:
+      summary: Delete a custom field
+      description: "Deletes a custom field from a workspace, with its values (Motion beta API)."
+      operationId: deleteCustomField
+      x-mcp-tool:
+        controller: CustomFieldController
+        action: delete
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteCustomFieldRequest'
+      responses:
+        '200':
+          description: Delete a custom field
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPToolResponse'
+
+  /tools/motion_custom_field_set_value:
+    post:
+      summary: Set a custom field value
+      description: "Sets a custom field on a task or project (Motion beta API)."
+      operationId: setCustomFieldValue
+      x-mcp-tool:
+        controller: CustomFieldController
+        action: setValue
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetCustomFieldValueRequest'
+      responses:
+        '200':
+          description: Set a custom field value
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPToolResponse'
+
+  /tools/motion_custom_field_remove_value:
+    post:
+      summary: Remove a custom field value
+      description: "Clears a custom field value from a task or project (Motion beta API)."
+      operationId: removeCustomFieldValue
+      x-mcp-tool:
+        controller: CustomFieldController
+        action: removeValue
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RemoveCustomFieldValueRequest'
+      responses:
+        '200':
+          description: Remove a custom field value
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPToolResponse'
+
+  /tools/motion_status_list:
+    post:
+      summary: List task statuses
+      description: "Lists the task statuses of a workspace, or of every workspace."
+      operationId: listStatuses
+      x-mcp-tool:
+        controller: ReferenceController
+        action: statuses
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkspaceIdRequest'
+      responses:
+        '200':
+          description: List task statuses
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPToolResponse'
+
+  /tools/motion_user_list:
+    post:
+      summary: List users
+      description: "Lists the people in a workspace or team, with the ids that assigneeId takes."
+      operationId: listUsers
+      x-mcp-tool:
+        controller: ReferenceController
+        action: users
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ListUsersRequest'
+      responses:
+        '200':
+          description: List users
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPToolResponse'
+
+  /tools/motion_user_me:
+    post:
+      summary: Get the account owner
+      description: "Reads the Motion user this server signs in as."
+      operationId: getCurrentUser
+      x-mcp-tool:
+        controller: ReferenceController
+        action: me
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmptyRequest'
+      responses:
+        '200':
+          description: Get the account owner
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPToolResponse'
+
+  /tools/motion_schedule_list:
+    post:
+      summary: List schedules
+      description: "Lists the account's schedules (such as Work Hours) with their hours and time zone."
+      operationId: listSchedules
+      x-mcp-tool:
+        controller: ReferenceController
+        action: schedules
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmptyRequest'
+      responses:
+        '200':
+          description: List schedules
           content:
             application/json:
               schema:

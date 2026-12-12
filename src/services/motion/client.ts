@@ -22,6 +22,18 @@ export interface MotionTaskListFilters {
   readonly includeAllStatuses?: boolean;
 }
 
+export type MotionHttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+
+export interface MotionRequest {
+  readonly method: MotionHttpMethod;
+  /** A path under /v1 (such as /tasks), or a full beta path starting with /beta/. */
+  readonly path: string;
+  readonly params?: Record<string, string | number | boolean | undefined>;
+  readonly body?: unknown;
+  /** A short name for logs. */
+  readonly label: string;
+}
+
 export interface MotionClientConfig {
   apiKey: string;
   baseUrl?: string;
@@ -60,6 +72,13 @@ export interface MotionClient {
     projectId?: string;
   }): Promise<MotionComment>;
   
+  /**
+   * Sends one request through the rate-limit queue. Reads are retried on any
+   * failure; writes only when Motion answers 429 or a 5xx, so a create is never
+   * sent twice after it may have succeeded.
+   */
+  send<T>(request: MotionRequest): Promise<T>;
+
   // Queue management
   getQueueStatus(): Promise<{ waiting: number; pending: number }>;
   waitForQueue(): Promise<void>;
@@ -68,7 +87,7 @@ export interface MotionClient {
 // Factory function to create MotionClient (FRP pattern)
 export async function createMotionClient(config: MotionClientConfig): Promise<MotionClient> {
   // Dynamic imports for ESM modules
-  const [{ default: PQueue }, { default: pRetry }] = await Promise.all([
+  const [{ default: PQueue }, { default: pRetry, AbortError }] = await Promise.all([
     import('p-queue'),
     import('p-retry')
   ]);
@@ -178,6 +197,47 @@ export async function createMotionClient(config: MotionClientConfig): Promise<Mo
     }))!;
   }
 
+  // Motion's beta endpoints (custom fields) sit beside /v1, not under it.
+  const apiRoot = (config.baseUrl ?? 'https://api.usemotion.com/v1').replace(/\/v1\/?$/, '');
+
+  const isRetryableWrite = (status?: number) => status === 429 || (status !== undefined && status >= 500);
+
+  async function send<T>(request: MotionRequest): Promise<T> {
+    const url = request.path.startsWith('/beta/') ? `${apiRoot}${request.path}` : request.path;
+    const params = Object.fromEntries(
+      Object.entries(request.params ?? {}).filter(([, value]) => value !== undefined)
+    );
+    const isRead = request.method === 'GET';
+    return (await queue.add(async () => {
+      const response = await pRetry(
+        async () => {
+          try {
+            return await http.request<T>({ method: request.method, url, params, data: request.body });
+          } catch (error: any) {
+            if (!isRead && !isRetryableWrite(error.response?.status)) {
+              throw new AbortError(describeMotionError(error));
+            }
+            throw error;
+          }
+        },
+        {
+          retries: isRead ? 3 : 2,
+          factor: 2,
+          onFailedAttempt: (error: any) => {
+            logger.warn(`${request.label} attempt failed`, {
+              attempt: error.attemptNumber,
+              retriesLeft: error.retriesLeft,
+              error: error.message,
+            });
+          },
+        }
+      ).catch((error: any) => {
+        throw new Error(`${request.label}: ${describeMotionError(error)}`);
+      });
+      return response.data;
+    }))!;
+  }
+
   async function sendTaskChange(
     label: string,
     send: () => Promise<{ data: MotionTask }>
@@ -207,6 +267,8 @@ export async function createMotionClient(config: MotionClientConfig): Promise<Mo
 
   // Return the interface implementation
   return {
+    send,
+
     // Workspace operations
     async getWorkspaces(): Promise<MotionWorkspace[]> {
       return listAll<MotionWorkspace>('/workspaces', 'workspaces', {}, 'getWorkspaces');
@@ -431,4 +493,18 @@ export async function createMotionClient(config: MotionClientConfig): Promise<Mo
       await queue.onEmpty();
     },
   };
+}
+/** Motion's own error message when it gave one, otherwise the HTTP error. */
+export function describeMotionError(error: any): string {
+  const status = error?.response?.status;
+  const body = error?.response?.data;
+  const detail =
+    (typeof body === 'string' && body) ||
+    body?.message ||
+    body?.error ||
+    (body ? JSON.stringify(body) : undefined) ||
+    error?.message ||
+    String(error);
+  const text = Array.isArray(detail) ? detail.join('; ') : String(detail);
+  return status ? `Motion answered ${status}: ${text}` : text;
 }

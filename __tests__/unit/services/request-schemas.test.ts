@@ -119,13 +119,13 @@ describe('Request Validation Schemas', () => {
       expect(result).toEqual(partial);
     });
 
-    it('should validate enum values', () => {
-      const invalid = {
-        taskId: 'task-123',
-        status: 'DONE', // Invalid status
-      };
-      
-      expect(() => updateTaskRequestSchema.parse(invalid)).toThrow('Invalid enum value');
+    it('accepts a workspace status name, which the server checks against the workspace', () => {
+      const result = updateTaskRequestSchema.parse({ taskId: 'task-123', status: 'On Hold' });
+      expect(result.status).toBe('On Hold');
+    });
+
+    it('rejects a priority Motion does not have', () => {
+      expect(() => updateTaskRequestSchema.parse({ taskId: 'task-123', priority: 'CRITICAL' })).toThrow('Invalid enum value');
     });
   });
 
@@ -173,29 +173,16 @@ describe('Request Validation Schemas', () => {
 
   describe('searchTasksRequestSchema', () => {
     it('should accept valid search requests', () => {
-      const valid = {
-        projectName: 'My Project',
-        taskName: 'authentication',
-        context: 'Search context',
-      };
-      
-      const result = searchTasksRequestSchema.parse(valid);
-      expect(result).toEqual(valid);
+      const valid = { query: 'authentication', projectId: 'project-123', status: 'TODO' };
+      expect(searchTasksRequestSchema.parse(valid)).toEqual(valid);
     });
 
-    it('should accept empty search', () => {
-      const empty = {};
-      
-      const result = searchTasksRequestSchema.parse(empty);
-      expect(result).toEqual({});
+    it('should require a query', () => {
+      expect(() => searchTasksRequestSchema.parse({})).toThrow();
     });
 
     it('should validate field types', () => {
-      const invalid = {
-        projectName: 123, // Should be string
-      };
-      
-      expect(() => searchTasksRequestSchema.parse(invalid)).toThrow();
+      expect(() => searchTasksRequestSchema.parse({ query: 123 })).toThrow();
     });
   });
 

@@ -61,8 +61,17 @@ export const validators = {
   // Status validation
   status: z.enum(['TODO', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED']),
   
-  // Priority validation
-  priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']),
+  // Priority validation: Motion's priorities, with URGENT as another name for ASAP
+  priority: z.enum(['ASAP', 'HIGH', 'MEDIUM', 'LOW', 'URGENT']),
+
+  // A status category or one of a workspace's own status names
+  statusName: z.string().min(1).max(100).transform(status => status.trim()),
+
+  // An ISO 8601 date (2027-01-31) or date and time (2027-01-31T17:00:00Z)
+  isoDate: z.string().refine(
+    value => /^\d{4}-\d{2}-\d{2}([T ][\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$/.test(value) && !Number.isNaN(Date.parse(value)),
+    'Use an ISO 8601 date, such as 2027-01-31 or 2027-01-31T17:00:00Z'
+  ),
   
   // Date validation
   date: z.string()

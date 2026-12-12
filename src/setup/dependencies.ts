@@ -9,11 +9,21 @@ import {
     createTaskController,
     createWorkflowController,
     createWorkspaceController,
+    createRecurringTaskController,
+    createCommentController,
+    createCustomFieldController,
+    createReferenceController,
 } from '../api/mcp/v1-controllers/index.js';
+import { createMotionComments } from '../app/comments/motion-comments.js';
+import { createMotionCustomFields } from '../app/custom-fields/motion-custom-fields.js';
+import { createMotionProjects } from '../app/projects/motion-projects.js';
+import { createMotionRecurringTasks } from '../app/recurring-tasks/motion-recurring-tasks.js';
+import { createMotionReference } from '../app/reference/motion-reference.js';
+import { createMotionTasks } from '../app/tasks/motion-tasks.js';
+import { createMotionDirectory } from '../app/workspace/motion-directory.js';
+import { createMotionApi } from '../services/motion/api/motion-api.js';
 import { createContextCommands } from '../app/context/context-commands.js';
 import { createDocsCommands } from '../app/docs/docs-commands.js';
-import { createMotionCommands } from '../app/motion/motion-commands.js';
-import { createMotionQueries } from '../app/motion/motion-queries.js';
 import { createProjectCommands } from '../app/projects/project-commands.js';
 import { createSyncCommands } from '../app/sync/sync-commands.js';
 import { createTaskCommands } from '../app/tasks/task-commands.js';
@@ -49,10 +59,18 @@ export interface Dependencies {
     readonly contextController: ReturnType<typeof createContextController>;
     readonly docsController: ReturnType<typeof createDocsController>;
     readonly workspaceController: ReturnType<typeof createWorkspaceController>;
+    readonly recurringTaskController: ReturnType<typeof createRecurringTaskController>;
+    readonly commentController: ReturnType<typeof createCommentController>;
+    readonly customFieldController: ReturnType<typeof createCustomFieldController>;
+    readonly referenceController: ReturnType<typeof createReferenceController>;
   };
   readonly app: {
-    readonly motionCommands: ReturnType<typeof createMotionCommands>;
-    readonly motionQueries: ReturnType<typeof createMotionQueries>;
+    readonly motionTasks: ReturnType<typeof createMotionTasks>;
+    readonly motionProjects: ReturnType<typeof createMotionProjects>;
+    readonly motionRecurringTasks: ReturnType<typeof createMotionRecurringTasks>;
+    readonly motionComments: ReturnType<typeof createMotionComments>;
+    readonly motionCustomFields: ReturnType<typeof createMotionCustomFields>;
+    readonly motionReference: ReturnType<typeof createMotionReference>;
     readonly projectCommands: ReturnType<typeof createProjectCommands>;
     readonly taskCommands: ReturnType<typeof createTaskCommands>;
     readonly taskQueries: ReturnType<typeof createTaskQueries>;
@@ -96,10 +114,16 @@ export async function createDependencies(config: Config): Promise<Dependencies> 
   const services = { motionService, storageService, aiService };
 
   // Create app layer
-  const motionCommands = createMotionCommands({ services });
-  const motionQueries = createMotionQueries({ services });
+  const api = createMotionApi(motionService.client);
+  const directory = createMotionDirectory({ api, defaultWorkspaceId: config.motion.workspaceId });
+  const motionTasks = createMotionTasks({ api, directory });
+  const motionProjects = createMotionProjects({ api, directory });
+  const motionRecurringTasks = createMotionRecurringTasks({ api, directory });
+  const motionComments = createMotionComments({ api });
+  const motionCustomFields = createMotionCustomFields({ api });
+  const motionReference = createMotionReference({ api });
   const projectCommands = createProjectCommands({ services });
-  const taskCommands = createTaskCommands({ services });
+  const taskCommands = createTaskCommands({ services, motionTasks });
   const taskQueries = createTaskQueries({ services });
   const workflowCommands = createWorkflowCommands({ services });
   const syncCommands = createSyncCommands({ services });
@@ -109,8 +133,12 @@ export async function createDependencies(config: Config): Promise<Dependencies> 
   const workspaceQueries = createWorkspaceQueries({ motionService, storageService, baseDir: '.claude/motion' });
   
   const app = { 
-    motionCommands, 
-    motionQueries,
+    motionTasks,
+    motionProjects,
+    motionRecurringTasks,
+    motionComments,
+    motionCustomFields,
+    motionReference,
     projectCommands,
     taskCommands,
     taskQueries,
@@ -137,7 +165,16 @@ export async function createDependencies(config: Config): Promise<Dependencies> 
     updateWorkspaceSettingsCommand: workspaceCommands.updateWorkspaceSettings,
   });
   
+  const recurringTaskController = createRecurringTaskController({ app });
+  const commentController = createCommentController({ app });
+  const customFieldController = createCustomFieldController({ app });
+  const referenceController = createReferenceController({ app });
+
   const controllers = { 
+    recurringTaskController,
+    commentController,
+    customFieldController,
+    referenceController,
     projectController,
     taskController,
     workflowController,

@@ -23,6 +23,9 @@ export interface MotionServiceConfig {
 }
 
 export interface MotionService {
+  /** The rate-limited Motion client, shared so every caller uses one queue. */
+  readonly client: MotionClient;
+
   // Workspace operations
   listWorkspaces(): Promise<MotionWorkspace[]>;
   
@@ -123,6 +126,8 @@ export async function createMotionService(config: MotionServiceConfig): Promise<
   };
   
   return {
+    client,
+
     // Workspace operations
     async listWorkspaces(): Promise<MotionWorkspace[]> {
       return client.getWorkspaces();

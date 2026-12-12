@@ -6,6 +6,4 @@
 
 export interface ListProjectsRequest {
   workspaceId?: string;
-  limit?: number;
-  cursor?: string;
 }
