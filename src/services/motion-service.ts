@@ -2,6 +2,7 @@
 // Simplified service that directly uses the Motion API client
 
 import { createMotionClient, MotionClient } from './motion/client.js';
+import { pageOfTasks, taskStatusCategory } from './motion/task-list.js';
 import {
   MotionProject,
   MotionTask,
@@ -92,6 +93,34 @@ export async function createMotionService(config: MotionServiceConfig): Promise<
   });
   
   const defaultWorkspaceId = config.workspaceId;
+
+  // A project already names its workspace, so the default workspace only applies
+  // when the caller asks for neither; otherwise a project from another workspace
+  // would come back empty.
+  const workspaceForTaskQuery = (params?: { workspaceId?: string; projectId?: string }) =>
+    params?.workspaceId || (params?.projectId ? undefined : defaultWorkspaceId);
+
+  const listTasksPage = async (params?: {
+    workspaceId?: string;
+    projectId?: string;
+    taskId?: string;
+    assigneeId?: string;
+    status?: string;
+    limit?: number;
+    cursor?: string;
+  }): Promise<{ tasks: MotionTask[]; nextCursor?: string }> => {
+    const everyTask = await client.getTasks(workspaceForTaskQuery(params), params?.projectId, {
+      assigneeId: params?.assigneeId,
+      includeAllStatuses: true,
+    });
+    const tasksInStatus = params?.status
+      ? everyTask.filter((task) => taskStatusCategory(task) === params.status)
+      : everyTask;
+    if (params?.taskId) {
+      return { tasks: tasksInStatus };
+    }
+    return pageOfTasks(tasksInStatus, params?.limit, params?.cursor);
+  };
   
   return {
     // Workspace operations
@@ -150,19 +179,8 @@ export async function createMotionService(config: MotionServiceConfig): Promise<
       limit?: number;
       cursor?: string;
     }): Promise<MotionTask[]> {
-      // If looking for a specific task by ID, filter after fetching
-      const tasks = await client.getTasks(
-        params?.workspaceId || defaultWorkspaceId,
-        params?.projectId
-      );
-      
-      let filteredTasks = tasks;
-      
-      if (params?.taskId) {
-        filteredTasks = tasks.filter((t: any) => t.id === params.taskId);
-      }
-      
-      return filteredTasks;
+      const { tasks } = await listTasksPage(params);
+      return params?.taskId ? tasks.filter((task) => task.id === params.taskId) : tasks;
     },
 
     async listTasksWithPagination(params?: {
@@ -173,15 +191,7 @@ export async function createMotionService(config: MotionServiceConfig): Promise<
       limit?: number;
       cursor?: string;
     }): Promise<{ tasks: MotionTask[]; nextCursor?: string }> {
-      const tasks = await client.getTasks(
-        params?.workspaceId || defaultWorkspaceId,
-        params?.projectId
-      );
-      
-      return {
-        tasks: tasks,
-        nextCursor: undefined, // Simple client doesn't support pagination
-      };
+      return listTasksPage(params);
     },
 
     async createTask(params: CreateTaskRequest): Promise<MotionTask> {
