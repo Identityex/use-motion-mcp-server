@@ -67,6 +67,44 @@ afterAll(async () => {
 });
 
 describe('Motion API paths', () => {
+  it('reads a listed workspace\'s taskStatuses and label names into the task workspace shape', async () => {
+    answers.push(r =>
+      r.path === '/v1/workspaces'
+        ? {
+            status: 200,
+            body: {
+              workspaces: [
+                {
+                  id: 'w1',
+                  name: 'WorkStable',
+                  teamId: 't1',
+                  type: 'TEAM',
+                  labels: ['Chore'],
+                  taskStatuses: [
+                    { name: 'Todo', isDefaultStatus: true, isResolvedStatus: false },
+                    { name: 'Completed', isDefaultStatus: false, isResolvedStatus: true },
+                  ],
+                },
+              ],
+              meta: {},
+            },
+          }
+        : undefined
+    );
+    const [workspace] = await api.workspaces.list();
+    expect(workspace).toEqual({
+      id: 'w1',
+      name: 'WorkStable',
+      teamId: 't1',
+      type: 'TEAM',
+      labels: [{ name: 'Chore' }],
+      statuses: [
+        { name: 'Todo', isDefaultStatus: true, isResolvedStatus: false },
+        { name: 'Completed', isDefaultStatus: false, isResolvedStatus: true },
+      ],
+    });
+  });
+
   it('reads custom fields from the beta API beside /v1', async () => {
     answers.push(r => (r.path === '/beta/workspaces/w1/custom-fields' ? { status: 200, body: [{ id: 'f1', field: 'text' }] } : undefined));
     expect(await api.customFields.list('w1')).toEqual([{ id: 'f1', field: 'text' }]);

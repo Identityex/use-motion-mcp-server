@@ -39,7 +39,7 @@ function isStatusCategory(value: string): value is StatusCategory {
  * broad categories or one of the workspace's own status names.
  */
 export function statusNameFor(requested: string, workspace: Pick<MotionWorkspaceInfo, 'name' | 'statuses'>): string {
-  const statuses = workspace.statuses;
+  const statuses = workspace.statuses ?? [];
   const exact = statuses.find(status => status.name.toLowerCase() === requested.trim().toLowerCase());
   if (exact) return exact.name;
 
