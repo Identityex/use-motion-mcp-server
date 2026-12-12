@@ -10,6 +10,7 @@ import type {
   MotionCustomFieldFields,
   MotionCustomFieldInfo,
   MotionCustomFieldValueInput,
+  MotionLabel,
   MotionPerson,
   MotionProjectFields,
   MotionProjectInfo,
@@ -74,6 +75,26 @@ export interface MotionApi {
   };
 }
 
+/**
+ * A workspace as GET /workspaces sends it: the statuses come as taskStatuses and
+ * the labels as bare names, unlike the workspace Motion puts on each task.
+ */
+interface MotionWorkspaceResponse extends Omit<MotionWorkspaceInfo, 'statuses' | 'labels'> {
+  readonly taskStatuses?: readonly MotionStatusInfo[];
+  readonly statuses?: readonly MotionStatusInfo[];
+  readonly labels?: ReadonlyArray<string | MotionLabel>;
+}
+
+/** Puts a listed workspace in the same shape as the workspace on a task. */
+export function toWorkspaceInfo(workspace: MotionWorkspaceResponse): MotionWorkspaceInfo {
+  const { taskStatuses, statuses, labels, ...rest } = workspace;
+  return {
+    ...rest,
+    statuses: statuses ?? taskStatuses ?? [],
+    labels: (labels ?? []).map(label => (typeof label === 'string' ? { name: label } : label)),
+  };
+}
+
 export function createMotionApi(client: MotionClient): MotionApi {
   const get = <T>(path: string, label: string, params?: Record<string, string | boolean | undefined>) =>
     client.send<T>({ method: 'GET', path, params, label });
@@ -85,7 +106,8 @@ export function createMotionApi(client: MotionClient): MotionApi {
 
   return {
     workspaces: {
-      list: () => listEvery<MotionWorkspaceInfo>('/workspaces', 'workspaces', 'list workspaces'),
+      list: async () =>
+        (await listEvery<MotionWorkspaceResponse>('/workspaces', 'workspaces', 'list workspaces')).map(toWorkspaceInfo),
     },
 
     tasks: {
