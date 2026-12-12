@@ -23,6 +23,9 @@ export interface MotionServiceConfig {
 }
 
 export interface MotionService {
+  /** The rate-limited Motion client, shared so every caller uses one queue. */
+  readonly client: MotionClient;
+
   // Workspace operations
   listWorkspaces(): Promise<MotionWorkspace[]>;
   
@@ -123,6 +126,8 @@ export async function createMotionService(config: MotionServiceConfig): Promise<
   };
   
   return {
+    client,
+
     // Workspace operations
     async listWorkspaces(): Promise<MotionWorkspace[]> {
       return client.getWorkspaces();
@@ -195,7 +200,19 @@ export async function createMotionService(config: MotionServiceConfig): Promise<
     },
 
     async createTask(params: CreateTaskRequest): Promise<MotionTask> {
-      return client.createTask(params);
+      // Motion requires the workspace on every new task. A task in a project
+      // belongs to that project's workspace.
+      // "enrich" is this server's own option, not a Motion field.
+      const fields = Object.fromEntries(
+        Object.entries(params).filter(([field]) => field !== 'enrich')
+      ) as CreateTaskRequest;
+      const workspaceId =
+        (fields as { workspaceId?: string }).workspaceId ||
+        (fields.projectId ? (await client.getProject(fields.projectId)).workspaceId : defaultWorkspaceId);
+      if (!workspaceId) {
+        throw new Error('A new task needs a project or a workspace: none was given and no default workspace is set');
+      }
+      return client.createTask({ ...fields, workspaceId } as CreateTaskRequest);
     },
 
     async updateTask(params: MCPUpdateTaskRequest): Promise<MotionTask> {
@@ -208,6 +225,15 @@ export async function createMotionService(config: MotionServiceConfig): Promise<
     },
 
     async moveTask(taskId: string, projectId: string | null): Promise<MotionTask> {
+      // A project in another workspace needs the task moved to that workspace first.
+      if (projectId) {
+        const [task, project] = await Promise.all([client.getTask(taskId), client.getProject(projectId)]);
+        // Motion answers with a workspace object; the generated type only knows workspaceId.
+        const taskWorkspaceId = (task as { workspace?: { id?: string } }).workspace?.id ?? task.workspaceId;
+        if (taskWorkspaceId && project.workspaceId && taskWorkspaceId !== project.workspaceId) {
+          await client.moveTaskToWorkspace(taskId, project.workspaceId);
+        }
+      }
       return client.moveTask(taskId, projectId);
     },
 

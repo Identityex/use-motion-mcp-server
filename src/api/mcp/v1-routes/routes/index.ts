@@ -5,3 +5,7 @@ export * from './SyncControllerRoutes';
 export * from './ContextControllerRoutes';
 export * from './DocsControllerRoutes';
 export * from './WorkspaceControllerRoutes';
+export * from './RecurringTaskControllerRoutes';
+export * from './CommentControllerRoutes';
+export * from './CustomFieldControllerRoutes';
+export * from './ReferenceControllerRoutes';

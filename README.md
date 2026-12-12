@@ -128,18 +128,49 @@ Tools and interfaces are generated from YAML schemas:
 
 ## Available Tools
 
-### 📋 **Project Management**
-- `motion_project_list` - List all projects with pagination
-- `motion_project_create` - Create new projects
+Every Motion endpoint in Motion's public API reference has a tool. Motion's API
+can't rename, archive or delete projects, change a recurring task, or manage
+labels; those are done in the Motion app.
+
+### 📋 **Projects**
+- `motion_project_list` - List projects in one workspace or all of them
+- `motion_project_get` - Read one project, with custom field values
+- `motion_project_create` - Create a project, optionally from a template
 - `motion_project_bind` - Bind project to local storage
 - `motion_project_sync` - Sync project with Motion
 
-### ✅ **Task Operations**
-- `motion_task_create` - Create tasks (with AI enrichment)
-- `motion_task_list` - List and filter tasks
-- `motion_task_search` - Search tasks in local storage
-- `motion_task_update` - Update task properties
-- `motion_task_complete` - Mark tasks as completed
+### ✅ **Tasks**
+- `motion_task_list` - List tasks in every status; filter by workspace, project, assignee, label, name, status or priority
+- `motion_task_get` - Read one task in full
+- `motion_task_create` - Create a task in a project or workspace (status, labels, assignee, due date, duration, auto-scheduling)
+- `motion_task_update` - Change any task field, including moving it to a project in another workspace
+- `motion_task_complete` - Set a task to its workspace's completed status
+- `motion_task_move` - Move a task into a project or another workspace
+- `motion_task_unassign` - Remove a task's assignee
+- `motion_task_delete` - Delete a task
+- `motion_task_search` - Search tasks saved in local storage
+
+### 🔁 **Recurring tasks**
+- `motion_recurring_task_list` - List recurring task series
+- `motion_recurring_task_create` - Create a recurring task (Motion frequency strings)
+- `motion_recurring_task_delete` - Delete a recurring task series
+
+### 💬 **Comments**
+- `motion_comment_list` - List a task's comments
+- `motion_comment_create` - Comment on a task
+
+### 🏷️ **Custom fields** (Motion beta API)
+- `motion_custom_field_list` / `motion_custom_field_create` / `motion_custom_field_delete` - Manage a workspace's fields
+- `motion_custom_field_set_value` / `motion_custom_field_remove_value` - Set or clear a value on a task or project
+
+### 📚 **Reference data**
+- `motion_status_list` - A workspace's task statuses
+- `motion_user_list` / `motion_user_me` - People and their ids, and the account owner
+- `motion_schedule_list` - Schedules such as Work Hours
+
+Statuses can be given as `TODO`, `IN_PROGRESS`, `COMPLETED` or `CANCELLED`, or as a
+workspace's own status name. Priorities are Motion's `ASAP`, `HIGH`, `MEDIUM` and
+`LOW` (`URGENT` is read as `ASAP`).
 
 ### 🤖 **AI Features**
 - `motion_task_enrich` - AI-enhance task descriptions

@@ -1,7 +1,7 @@
 // Distributed lock manager for preventing concurrent operations
 // Uses file-based locks for simplicity and cross-process safety
 
-import * as fs from 'fs-extra';
+import fs from 'fs-extra';
 import * as path from 'path';
 import { createDomainLogger } from './logger.js';
 

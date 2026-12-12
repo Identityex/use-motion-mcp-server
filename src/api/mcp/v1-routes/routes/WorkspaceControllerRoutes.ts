@@ -31,7 +31,7 @@ export interface WorkspaceController {
    */
   updateWorkspaceSettings: (req: {
     workspaceId: string;
-    settings?: Record<string, any>;
+    settings?: { defaultProjectId?: string; defaultPriority?: 'ASAP' | 'HIGH' | 'MEDIUM' | 'LOW' | 'URGENT'; defaultDuration?: number; aiProvider?: 'openai' | 'anthropic' | 'mock' };
   }) => Promise<MCPToolResponse>;
 }
 

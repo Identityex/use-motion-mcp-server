@@ -6,10 +6,16 @@
 
 export interface CreateTaskRequest {
   name: string;
-  description?: string;
-  priority?: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
-  enrich?: boolean;
   projectId?: string;
-  duration?: number;
+  workspaceId?: string;
+  description?: string;
+  priority?: 'ASAP' | 'HIGH' | 'MEDIUM' | 'LOW' | 'URGENT';
+  status?: string;
   dueDate?: string;
+  duration?: number | 'NONE' | 'REMINDER';
+  labels?: Array<string>;
+  assigneeId?: string;
+  autoScheduled?: { startDate?: string; deadlineType?: 'HARD' | 'SOFT' | 'NONE'; schedule?: string } | null;
+  unassigned?: boolean;
+  enrich?: boolean;
 }

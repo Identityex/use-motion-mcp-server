@@ -11,7 +11,7 @@ export interface MotionProject {
   description?: string;
   workspaceId: string;
   status: MotionStatus;
-  priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+  priority: 'ASAP' | 'HIGH' | 'MEDIUM' | 'LOW' | 'URGENT';
   labels?: Array<string>;
   createdTime: string;
   updatedTime: string;

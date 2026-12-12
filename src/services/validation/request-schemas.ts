@@ -4,18 +4,49 @@
 import { z } from 'zod';
 import { validators } from './validators.js';
 
+// Shared pieces
+const duration = z.union([z.number().int().min(1), z.enum(['NONE', 'REMINDER'])]);
+const labels = z.array(z.string().min(1).max(100)).max(50);
+const autoScheduled = z
+  .object({
+    startDate: validators.isoDate.optional(),
+    deadlineType: z.enum(['HARD', 'SOFT', 'NONE']).optional(),
+    schedule: z.string().min(1).max(100).optional(),
+  })
+  .nullable();
+const customFieldType = z.enum([
+  'text', 'url', 'date', 'person', 'multiPerson', 'phone',
+  'select', 'multiSelect', 'number', 'email', 'checkbox', 'relatedTo',
+]);
+const customFieldTarget = z.enum(['task', 'project']);
+const anyId = z.string().min(1).max(128);
+
 // Project request schemas
 export const listProjectsRequestSchema = z.object({
   workspaceId: validators.workspaceId.optional(),
-  limit: validators.limit.optional(),
-  cursor: validators.cursor.optional(),
+});
+
+export const getProjectRequestSchema = z.object({
+  projectId: validators.projectId,
 });
 
 export const createProjectRequestSchema = z.object({
   name: validators.name,
-  description: validators.description.optional(),
   workspaceId: validators.workspaceId.optional(),
-  status: z.string().optional(),
+  description: validators.description,
+  dueDate: validators.isoDate.optional(),
+  priority: validators.priority.optional(),
+  labels: labels.optional(),
+  projectDefinitionId: anyId.optional(),
+  stages: z
+    .array(
+      z.object({
+        stageDefinitionId: anyId,
+        dueDate: validators.isoDate,
+        variableInstances: z.array(z.object({ variableName: z.string().min(1), value: z.string() })).optional(),
+      })
+    )
+    .optional(),
 });
 
 export const bindProjectRequestSchema = z.object({
@@ -24,17 +55,28 @@ export const bindProjectRequestSchema = z.object({
 
 export const syncProjectRequestSchema = z.object({
   projectId: validators.projectId,
+  force: z.boolean().optional(),
 });
 
 // Task request schemas
+const taskDetails = {
+  description: validators.description,
+  priority: validators.priority.optional(),
+  status: validators.statusName.optional(),
+  dueDate: validators.isoDate.optional(),
+  duration: duration.optional(),
+  labels: labels.optional(),
+  assigneeId: validators.userId.optional(),
+  autoScheduled: autoScheduled.optional(),
+};
+
 export const createTaskRequestSchema = z.object({
   name: validators.name,
-  description: validators.description.optional(),
-  priority: validators.priority.optional(),
-  enrich: z.boolean().optional(),
   projectId: validators.projectId.optional(),
-  duration: z.number().int().min(0).optional(),
-  dueDate: validators.date.optional(),
+  workspaceId: validators.workspaceId.optional(),
+  ...taskDetails,
+  unassigned: z.boolean().optional(),
+  enrich: z.boolean().optional(),
 });
 
 export const batchCreateTasksRequestSchema = z.object({
@@ -45,37 +87,41 @@ export const batchCreateTasksRequestSchema = z.object({
 });
 
 export const listTasksRequestSchema = z.object({
-  projectId: validators.projectId.optional(),
   workspaceId: validators.workspaceId.optional(),
+  projectId: validators.projectId.optional(),
   assigneeId: validators.userId.optional(),
-  status: validators.status.optional(),
-  limit: validators.limit.optional(),
-  cursor: validators.cursor.optional(),
+  label: z.string().min(1).max(100).optional(),
+  name: z.string().min(1).max(255).optional(),
+  status: validators.statusName.optional(),
+  priority: validators.priority.optional(),
+  limit: z.number().int().min(1).max(100).optional(),
+  cursor: validators.cursor,
 });
 
 export const searchTasksRequestSchema = z.object({
-  projectName: validators.name.optional(),
-  taskName: validators.name.optional(),
-  context: z.string().max(10000).optional(),
+  query: z.string().min(1).max(255),
+  projectId: validators.projectId.optional(),
+  status: validators.status.optional(),
 });
 
 export const updateTaskRequestSchema = z.object({
   taskId: validators.taskId,
   name: validators.name.optional(),
-  description: validators.description.optional(),
-  status: validators.status.optional(),
-  priority: validators.priority.optional(),
-  duration: z.number().int().min(0).optional(),
-  dueDate: validators.date.optional(),
+  projectId: validators.projectId.nullable().optional(),
+  ...taskDetails,
 });
 
-export const completeTaskRequestSchema = z.object({
+export const taskIdRequestSchema = z.object({
   taskId: validators.taskId,
 });
+
+export const completeTaskRequestSchema = taskIdRequestSchema;
 
 export const moveTaskRequestSchema = z.object({
   taskId: validators.taskId,
-  projectId: validators.projectId,
+  targetProjectId: validators.projectId.nullable().optional(),
+  targetWorkspaceId: validators.workspaceId.optional(),
+  assigneeId: validators.userId.optional(),
 });
 
 export const enrichTaskRequestSchema = z.object({
@@ -85,14 +131,86 @@ export const enrichTaskRequestSchema = z.object({
 
 export const analyzeTaskRequestSchema = z.object({
   taskId: validators.taskId,
-  context: z.string().max(10000).optional(),
 });
+
+// Recurring task request schemas
+export const workspaceIdRequestSchema = z.object({
+  workspaceId: validators.workspaceId.optional(),
+});
+
+export const requiredWorkspaceIdRequestSchema = z.object({
+  workspaceId: validators.workspaceId,
+});
+
+export const createRecurringTaskRequestSchema = z.object({
+  name: validators.name,
+  frequency: z.string().min(1).max(200),
+  workspaceId: validators.workspaceId.optional(),
+  assigneeId: validators.userId.optional(),
+  description: validators.description,
+  priority: z.enum(['HIGH', 'MEDIUM']).optional(),
+  duration: z.union([z.number().int().min(1), z.literal('REMINDER')]).optional(),
+  deadlineType: z.enum(['HARD', 'SOFT']).optional(),
+  startingOn: validators.isoDate.optional(),
+  idealTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:mm, such as 09:30').optional(),
+  schedule: z.string().min(1).max(100).optional(),
+});
+
+export const deleteRecurringTaskRequestSchema = z.object({
+  recurringTaskId: anyId,
+});
+
+// Comment request schemas
+export const createCommentRequestSchema = z.object({
+  taskId: validators.taskId,
+  content: z.string().min(1).max(20000),
+});
+
+// Custom field request schemas
+export const createCustomFieldRequestSchema = z.object({
+  workspaceId: validators.workspaceId,
+  name: validators.name,
+  type: customFieldType,
+  format: z.enum(['plain', 'formatted', 'percent']).optional(),
+  toggle: z.boolean().optional(),
+  options: z
+    .array(z.object({ id: z.string().optional(), value: z.string().min(1), color: z.string().optional() }))
+    .optional(),
+});
+
+export const deleteCustomFieldRequestSchema = z.object({
+  workspaceId: validators.workspaceId,
+  customFieldId: anyId,
+});
+
+export const setCustomFieldValueRequestSchema = z.object({
+  target: customFieldTarget,
+  targetId: anyId,
+  customFieldId: anyId,
+  type: customFieldType,
+  value: z.unknown().optional(),
+});
+
+export const removeCustomFieldValueRequestSchema = z.object({
+  target: customFieldTarget,
+  targetId: anyId,
+  valueId: anyId,
+});
+
+// Reference request schemas
+export const listUsersRequestSchema = z.object({
+  workspaceId: validators.workspaceId.optional(),
+  teamId: anyId.optional(),
+});
+
+export const emptyRequestSchema = z.object({});
 
 // Workflow request schemas
 export const planWorkflowRequestSchema = z.object({
   goal: z.string().min(1).max(1000),
+  projectId: validators.projectId,
   context: z.string().max(10000).optional(),
-  projectId: validators.projectId.optional(),
+  constraints: z.record(z.unknown()).optional(),
 });
 
 // Sync request schemas
@@ -117,18 +235,20 @@ export const loadContextRequestSchema = z.object({
 // Docs request schemas
 export const createDocsRequestSchema = z.object({
   projectId: validators.projectId,
-  template: z.enum(['readme', 'api', 'architecture']).optional(),
+  type: z.enum(['readme', 'architecture', 'api', 'user-guide']),
+  template: z.string().max(100000).optional(),
 });
 
 export const updateDocsRequestSchema = z.object({
   projectId: validators.projectId,
-  fileName: validators.fileName,
+  docId: validators.fileName,
   content: z.string().max(100000),
 });
 
 export const statusReportRequestSchema = z.object({
-  projectId: validators.projectId.optional(),
-  format: z.enum(['markdown', 'json']).optional().default('markdown'),
+  projectId: validators.projectId,
+  format: z.enum(['markdown', 'json', 'summary']).optional().default('markdown'),
+  includeMetrics: z.boolean().optional().default(true),
 });
 
 // Type exports for validated requests

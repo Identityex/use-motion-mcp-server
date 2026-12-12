@@ -4,8 +4,8 @@
 import { MotionTask } from '../../types/motion-api.js';
 import { motionStatusToString } from '../utils/type-mappers.js';
 
-export interface TaskPage {
-  readonly tasks: MotionTask[];
+export interface TaskPage<T = MotionTask> {
+  readonly tasks: T[];
   readonly nextCursor?: string;
 }
 
@@ -24,7 +24,7 @@ export function taskStatusCategory(task: MotionTask): string {
  * Cuts one page out of a task list. The cursor is the position the page starts at,
  * as returned in the previous page's nextCursor.
  */
-export function pageOfTasks(tasks: MotionTask[], limit?: number, cursor?: string): TaskPage {
+export function pageOfTasks<T>(tasks: T[], limit?: number, cursor?: string): TaskPage<T> {
   const start = cursor && /^\d+$/.test(cursor) ? Number(cursor) : 0;
   if (!limit || limit <= 0) {
     return { tasks: tasks.slice(start) };
