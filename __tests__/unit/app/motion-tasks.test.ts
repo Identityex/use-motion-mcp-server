@@ -68,7 +68,7 @@ function fakeApi(task: MotionTaskInfo) {
       ]),
       get: record('tasks.get', () => task),
       create: record('tasks.create', (fields: MotionTaskFields) => ({ ...task, name: fields.name })),
-      update: record('tasks.update', (_id: string, fields: MotionTaskFields) => ({ ...task, name: fields.name })),
+      update: record('tasks.update', (_id: string, fields: MotionTaskFields) => ({ ...task, name: fields.name ?? task.name })),
       moveToWorkspace: record('tasks.moveToWorkspace', (_id: string, workspaceId: string) =>
         taskIn(workspaceId === 'w-home' ? home : studio)
       ),
@@ -114,12 +114,12 @@ describe('creating a task', () => {
 });
 
 describe('updating a task', () => {
-  it('sends the current name, workspace and status with the change, so nothing resets', async () => {
+  it('sends the current name and status with the change, so nothing resets, and never the workspace', async () => {
     const current = taskIn(studio, { status: studio.statuses[1]! });
     const { motionTasks, sent } = fakeApi(current);
     await motionTasks.update({ taskId: 't1', priority: 'MEDIUM' });
     expect(sent('tasks.update')).toEqual([
-      ['t1', { name: 'Personal Taxes', workspaceId: 'w-studio', status: 'In Progress', priority: 'MEDIUM' }],
+      ['t1', { name: 'Personal Taxes', status: 'In Progress', priority: 'MEDIUM' }],
     ]);
   });
 
@@ -130,7 +130,7 @@ describe('updating a task', () => {
     expect(sent('tasks.update')).toEqual([
       [
         't1',
-        { name: 'Waiting on the accountant', workspaceId: 'w-home', status: 'Todo', projectId: 'p-home' },
+        { name: 'Waiting on the accountant', status: 'Todo', projectId: 'p-home' },
       ],
     ]);
   });

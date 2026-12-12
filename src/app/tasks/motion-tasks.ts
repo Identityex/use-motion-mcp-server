@@ -6,7 +6,7 @@ import type { MotionApi } from '../../services/motion/api/motion-api.js';
 import type {
   MotionAutoSchedule,
   MotionDuration,
-  MotionTaskFields,
+  MotionTaskChanges,
   MotionTaskInfo,
 } from '../../services/motion/api/types.js';
 import { pageOfTasks } from '../../services/motion/task-list.js';
@@ -83,14 +83,13 @@ export function createMotionTasks(deps: {
   const statusIn = async (workspaceId: string, requested: string | undefined) =>
     requested ? statusNameFor(requested, await directory.workspace(workspaceId)) : undefined;
 
-  // Motion's update takes the whole task: name and workspace are required, and a
-  // missing status falls back to the workspace default. So every update sends
-  // the task's current name, workspace and status unless they are changing.
+  // Motion's reference says a missing status falls back to the workspace
+  // default, so every update sends the task's current name and status unless
+  // they are changing. The workspace is not sent: Motion refuses it on update.
   const update = async (task: MotionTaskInfo, changes: TaskDetails & { projectId?: string | null }) => {
     const workspaceId = task.workspace.id;
-    const fields: MotionTaskFields = {
+    const fields: MotionTaskChanges = {
       name: changes.name ?? task.name,
-      workspaceId,
       status: (await statusIn(workspaceId, changes.status)) ?? task.status.name,
       ...withoutUndefined({
         description: changes.description,
