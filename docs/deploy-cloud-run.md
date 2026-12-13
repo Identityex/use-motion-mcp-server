@@ -137,3 +137,7 @@ Claude Code can also use the OAuth sign-in instead: add the server without `--he
 
 - New password: add a version to `motion-mcp-password`, then start a new revision so instances reload secrets: `gcloud run services update "$SERVICE" --region "$REGION" --update-labels rotated=$(date +%s)`. Existing tokens keep working until they expire.
 - Sign everything out: add a new version to `motion-mcp-oauth-secret` and start a new revision the same way. Claude will ask you to sign in again.
+
+## Telling Claude about new tasks
+
+Motion has no webhooks. To have Claude hear about tasks you add in Motion within a few minutes, see [new-task-watch.md](new-task-watch.md).

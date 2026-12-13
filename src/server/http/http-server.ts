@@ -3,6 +3,7 @@
 // Routes:
 //   POST /mcp (and POST / for older configs)  MCP JSON-RPC, requires a bearer token
 //   GET  /healthz                             liveness probe, no auth
+//   POST /watch/new-tasks                     new task check, for Cloud Scheduler (only when the watch is on)
 //   GET  /.well-known/oauth-protected-resource[/mcp]
 //   GET  /.well-known/oauth-authorization-server
 //   POST /register, GET|POST /authorize, POST /token   (only when OAuth is enabled)
@@ -17,6 +18,7 @@ import * as http from 'http';
 import { logger } from '../../services/utils/logger.js';
 import { HttpAuthConfig } from './auth-config.js';
 import { createOAuthProvider, OAuthProvider, OAuthResponse } from './oauth.js';
+import type { NewTaskWatchResult } from '../../app/task-watch/new-task-watch.js';
 import { safeEqual } from './token-signer.js';
 
 export interface HttpServerOptions {
@@ -24,12 +26,21 @@ export interface HttpServerOptions {
   /** Builds a fresh MCP server for one request. */
   readonly createServer: () => Server;
   readonly maxBodyBytes?: number;
+  /** The new task watch, when MOTION_WATCH_SECRET is set. */
+  readonly taskWatch?: TaskWatchRoute;
+}
+
+export interface TaskWatchRoute {
+  /** The bearer token Cloud Scheduler sends. Separate from the MCP tokens. */
+  readonly secret: string;
+  readonly runCheck: () => Promise<NewTaskWatchResult>;
 }
 
 export type RequestHandler = (req: http.IncomingMessage, res: http.ServerResponse) => Promise<void>;
 
 const DEFAULT_MAX_BODY_BYTES = 1024 * 1024;
 const MCP_PATHS = new Set(['/mcp', '/']);
+const TASK_WATCH_PATH = '/watch/new-tasks';
 
 class BodyTooLargeError extends Error {}
 
@@ -182,6 +193,35 @@ export function createHttpRequestHandler(options: HttpServerOptions): RequestHan
     await transport.handleRequest(req, res, parsed);
   };
 
+  // One check at a time per instance: a slow Motion response must not let the
+  // next scheduled call read the same watermark and report the same tasks twice.
+  let checkInProgress = false;
+
+  const handleTaskWatch = async (req: http.IncomingMessage, res: http.ServerResponse, watch: TaskWatchRoute) => {
+    const match = /^Bearer\s+(\S+)\s*$/i.exec(req.headers.authorization ?? '');
+    if (!match?.[1] || !safeEqual(match[1], watch.secret)) {
+      sendJson(res, 401, { error: 'unauthorized' });
+      return;
+    }
+    if (req.method !== 'POST') {
+      res.setHeader('Allow', 'POST');
+      sendJson(res, 405, { error: 'method_not_allowed' });
+      return;
+    }
+    if (checkInProgress) {
+      sendJson(res, 409, { error: 'check_in_progress' });
+      return;
+    }
+    checkInProgress = true;
+    try {
+      const result = await watch.runCheck();
+      logger.info('New task check finished', { ...result });
+      sendJson(res, 200, result);
+    } finally {
+      checkInProgress = false;
+    }
+  };
+
   const handleOAuth = async (
     req: http.IncomingMessage,
     res: http.ServerResponse,
@@ -258,6 +298,10 @@ export function createHttpRequestHandler(options: HttpServerOptions): RequestHan
       }
       if (MCP_PATHS.has(pathname)) {
         await handleMcp(req, res, pathname);
+        return;
+      }
+      if (options.taskWatch && pathname === TASK_WATCH_PATH) {
+        await handleTaskWatch(req, res, options.taskWatch);
         return;
       }
       if (oauth && (await handleOAuth(req, res, url, oauth))) return;
