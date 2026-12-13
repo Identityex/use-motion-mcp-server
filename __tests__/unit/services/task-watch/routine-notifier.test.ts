@@ -27,11 +27,11 @@ describe('fireRoutine', () => {
     );
 
     expect(result).toEqual({ sessionId: 'session_1' });
-    expect(captured[0].url).toBe(`https://api.anthropic.com/v1/claude_code/routines/${ROUTINE_ID}/fire`);
-    const headers = captured[0].init.headers as Record<string, string>;
+    expect(captured[0]!.url).toBe(`https://api.anthropic.com/v1/claude_code/routines/${ROUTINE_ID}/fire`);
+    const headers = captured[0]!.init.headers as Record<string, string>;
     expect(headers.Authorization).toBe(`Bearer ${TOKEN}`);
     expect(headers['anthropic-version']).toBe('2023-06-01');
-    expect(JSON.parse(String(captured[0].init.body))).toEqual({ text: 'hello' });
+    expect(JSON.parse(String(captured[0]!.init.body))).toEqual({ text: 'hello' });
   });
 
   it('throws with the status and error type when the routine refuses', async () => {

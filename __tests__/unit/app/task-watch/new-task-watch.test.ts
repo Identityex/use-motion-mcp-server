@@ -91,8 +91,8 @@ describe('runNewTaskWatch', () => {
 
     expect(result).toEqual({ firstCheck: false, newTaskCount: 1, checkedAt: NOW.toISOString() });
     expect(sent).toHaveLength(1);
-    expect(sent[0].since).toBe(ago(5));
-    expect(sent[0].tasks[0]).toMatchObject({ id: 'a', name: 'Task a', projectName: 'Personal', workspaceName: 'My Tasks' });
+    expect(sent[0]!.since).toBe(ago(5));
+    expect(sent[0]!.tasks[0]).toMatchObject({ id: 'a', name: 'Task a', projectName: 'Personal', workspaceName: 'My Tasks' });
     expect(store.current()?.checkedAt).toBe(NOW.toISOString());
   });
 
