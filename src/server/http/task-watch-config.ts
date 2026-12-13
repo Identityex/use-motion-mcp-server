@@ -1,8 +1,13 @@
 // Settings for the new task watch, read from the environment.
 //
-// The watch is off unless MOTION_WATCH_SECRET is set. When it is on:
-//  - MOTION_WATCH_SECRET: the bearer token Cloud Scheduler sends to
-//    POST /watch/new-tasks (32+ characters, separate from MCP_AUTH_TOKEN).
+// The watch is on once a caller is configured, in either or both ways:
+//  - MOTION_WATCH_INVOKER: the service account Cloud Scheduler calls as, by its
+//    unique id or email. The scheduler sends a Google-signed OIDC token whose
+//    audience is MOTION_WATCH_AUDIENCE (default: MCP_PUBLIC_URL plus
+//    /watch/new-tasks). No shared secret is needed.
+//  - MOTION_WATCH_SECRET: a bearer token for callers that can't send OIDC
+//    tokens, such as curl (32+ characters, separate from MCP_AUTH_TOKEN).
+// When it is on:
 //  - MOTION_WATCH_ROUTINE_ID / MOTION_WATCH_ROUTINE_TOKEN: the Claude routine
 //    to wake and its API trigger token.
 //  - MOTION_WATCH_STATE_BUCKET (+ optional MOTION_WATCH_STATE_OBJECT): a Cloud
@@ -22,8 +27,15 @@ export type OwnTaskLedgerLocation =
   | { readonly kind: 'cloud-storage'; readonly bucket: string; readonly prefix: string }
   | { readonly kind: 'file'; readonly path: string };
 
+export interface TaskWatchCaller {
+  readonly invoker: string;
+  readonly audience: string;
+}
+
 export interface TaskWatchConfig {
-  readonly secret: string;
+  readonly secret?: string;
+  /** The Google service account allowed to call the watch with an OIDC token. */
+  readonly googleCaller?: TaskWatchCaller;
   readonly routineId: string;
   readonly routineToken: string;
   readonly state: TaskWatchStateLocation;
@@ -38,6 +50,7 @@ const nonEmpty = (value: string | undefined): string | undefined => {
   return trimmed ? trimmed : undefined;
 };
 
+export const TASK_WATCH_PATH = '/watch/new-tasks';
 export const DEFAULT_STATE_OBJECT = 'task-watch/state.json';
 export const DEFAULT_STATE_FILE = '.claude/motion/task-watch-state.json';
 export const OWN_TASKS_PREFIX = 'task-watch/claude-created/';
@@ -46,15 +59,26 @@ export const DEFAULT_OWN_TASKS_FILE = '.claude/motion/task-watch-own-tasks.json'
 /** Returns undefined when the watch is off; throws when it is half set up. */
 export function loadTaskWatchConfig(env: Env = process.env): TaskWatchConfig | undefined {
   const secret = nonEmpty(env.MOTION_WATCH_SECRET);
-  if (secret === undefined) return undefined;
-  if (secret.length < 32) {
+  const invoker = nonEmpty(env.MOTION_WATCH_INVOKER);
+  if (secret === undefined && invoker === undefined) return undefined;
+  if (secret !== undefined && secret.length < 32) {
     throw new Error('MOTION_WATCH_SECRET must be at least 32 characters (try: openssl rand -hex 32)');
+  }
+
+  let googleCaller: TaskWatchCaller | undefined;
+  if (invoker !== undefined) {
+    const publicUrl = nonEmpty(env.MCP_PUBLIC_URL)?.replace(/\/+$/, '');
+    const audience = nonEmpty(env.MOTION_WATCH_AUDIENCE) ?? (publicUrl ? `${publicUrl}${TASK_WATCH_PATH}` : undefined);
+    if (!audience) {
+      throw new Error('MOTION_WATCH_INVOKER is set, so MOTION_WATCH_AUDIENCE or MCP_PUBLIC_URL is required');
+    }
+    googleCaller = { invoker, audience };
   }
 
   const routineId = nonEmpty(env.MOTION_WATCH_ROUTINE_ID);
   const routineToken = nonEmpty(env.MOTION_WATCH_ROUTINE_TOKEN);
   if (!routineId || !routineToken) {
-    throw new Error('MOTION_WATCH_SECRET is set, so MOTION_WATCH_ROUTINE_ID and MOTION_WATCH_ROUTINE_TOKEN are required');
+    throw new Error('The new task watch is on, so MOTION_WATCH_ROUTINE_ID and MOTION_WATCH_ROUTINE_TOKEN are required');
   }
   if (!isRoutineId(routineId)) {
     throw new Error('MOTION_WATCH_ROUTINE_ID must be the routine id from its fire URL, starting with trig_');
@@ -69,5 +93,5 @@ export function loadTaskWatchConfig(env: Env = process.env): TaskWatchConfig | u
     ? { kind: 'cloud-storage', bucket, prefix: OWN_TASKS_PREFIX }
     : { kind: 'file', path: DEFAULT_OWN_TASKS_FILE };
 
-  return { secret, routineId, routineToken, state, ownTasks };
+  return { secret, googleCaller, routineId, routineToken, state, ownTasks };
 }
