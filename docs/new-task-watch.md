@@ -6,7 +6,7 @@ server can't be told about new tasks. Instead it checks on a schedule:
 
 ```
 Cloud Scheduler (every 5 min)
-  └─ POST /watch/new-tasks  (this server, with MOTION_WATCH_SECRET)
+  └─ POST /watch/new-tasks  (this server, with the scheduler's Google OIDC token)
        ├─ lists open tasks in every workspace (one or two Motion API calls)
        ├─ compares createdTime with the last check (watermark in Cloud Storage)
        └─ if anything is new: POST to a Claude routine's API trigger
@@ -54,6 +54,11 @@ per account. Every fire starts a run that uses Claude subscription usage, so
 the watch fires only when something is new.
 
 ## 2. Google Cloud
+
+The simplest setup gives Cloud Scheduler its own service account and an
+`oidc_token` with the audience above, and sets `MOTION_WATCH_INVOKER` to that
+account. No shared secret is stored anywhere. The gcloud steps below use the
+static secret instead, which also works.
 
 Run these yourself; nothing here runs on its own. Names match
 [deploy-cloud-run.md](deploy-cloud-run.md).
@@ -117,7 +122,9 @@ and secret env vars on the `google_cloud_run_v2_service`, and a
 
 | Variable | Needed | Meaning |
 | --- | --- | --- |
-| `MOTION_WATCH_SECRET` | To turn the watch on | Bearer token Cloud Scheduler sends to `POST /watch/new-tasks`. 32+ characters. |
+| `MOTION_WATCH_INVOKER` | This or the secret | The service account Cloud Scheduler calls as, by unique id or email. The scheduler job sends an OIDC token for it, checked with Google's tokeninfo endpoint. |
+| `MOTION_WATCH_AUDIENCE` | No | The OIDC audience the scheduler uses. Default: `MCP_PUBLIC_URL` plus `/watch/new-tasks`. |
+| `MOTION_WATCH_SECRET` | This or the invoker | A static bearer token for callers that can't send OIDC tokens, such as curl. 32+ characters. |
 | `MOTION_WATCH_ROUTINE_ID` | Yes, with the secret | The routine id from its fire URL, `trig_...` |
 | `MOTION_WATCH_ROUTINE_TOKEN` | Yes, with the secret | The routine's API token |
 | `MOTION_WATCH_STATE_BUCKET` | On Cloud Run | Cloud Storage bucket for the watermark |

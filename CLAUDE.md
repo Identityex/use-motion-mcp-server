@@ -255,7 +255,8 @@ MCP Transport configuration:
 HTTP mode refuses to start without `MCP_AUTH_TOKEN` or the OAuth pair. See `docs/deploy-cloud-run.md`.
 
 New task watch (optional, HTTP mode only; see `docs/new-task-watch.md`):
-- `MOTION_WATCH_SECRET` - Turns on `POST /watch/new-tasks` for Cloud Scheduler (32+ characters)
+- `MOTION_WATCH_INVOKER` - Turns on `POST /watch/new-tasks` for Cloud Scheduler's OIDC token from this service account (unique id or email); audience `MOTION_WATCH_AUDIENCE`, default `MCP_PUBLIC_URL` + `/watch/new-tasks`
+- `MOTION_WATCH_SECRET` - Or a static bearer token for the same route (32+ characters)
 - `MOTION_WATCH_ROUTINE_ID` / `MOTION_WATCH_ROUTINE_TOKEN` - The Claude routine woken when new tasks appear
 - `MOTION_WATCH_STATE_BUCKET` - Cloud Storage bucket for the watermark (`MOTION_WATCH_STATE_FILE` locally)
 

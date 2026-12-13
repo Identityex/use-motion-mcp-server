@@ -12,6 +12,8 @@ import { loadTaskWatchConfig, TaskWatchConfig } from './http/task-watch-config.j
 import { OwnTaskLedger, runNewTaskWatch } from '../app/task-watch/new-task-watch.js';
 import { createMotionApi } from '../services/motion/api/motion-api.js';
 import { createRoutineNotifier } from '../services/task-watch/routine-notifier.js';
+import { createGoogleIdTokenVerifier } from '../services/task-watch/google-id-token.js';
+import { safeEqual } from './http/token-signer.js';
 import {
   createCloudStorageStateStore,
   createFileStateStore,
@@ -64,6 +66,15 @@ async function runStdio(dependencies: Dependencies): Promise<void> {
   logger.info('Motion MCP Server running on stdio');
 }
 
+/** Accepts the scheduler's Google OIDC token, the static watch secret, or both, as configured. */
+function authorizeWatchCaller(config: TaskWatchConfig): (bearerToken: string) => Promise<boolean> {
+  const verifyIdToken = config.googleCaller ? createGoogleIdTokenVerifier(config.googleCaller) : undefined;
+  return async bearerToken => {
+    if (config.secret && safeEqual(bearerToken, config.secret)) return true;
+    return verifyIdToken ? verifyIdToken(bearerToken) : false;
+  };
+}
+
 function createOwnTaskLedger(config: TaskWatchConfig): OwnTaskLedger {
   return config.ownTasks.kind === 'cloud-storage'
     ? createCloudStorageOwnTaskLedger({ bucket: config.ownTasks.bucket, prefix: config.ownTasks.prefix })
@@ -83,7 +94,7 @@ function createTaskWatchRoute(
       : createFileStateStore(config.state.path);
   const notify = createRoutineNotifier({ routineId: config.routineId, token: config.routineToken });
   return {
-    secret: config.secret,
+    authorize: authorizeWatchCaller(config),
     // No workspace filter: Motion then lists open tasks from every workspace the key can see.
     runCheck: () => runNewTaskWatch({ listTasks: () => api.tasks.list({}), store, notify, ownTasks }),
   };
@@ -116,7 +127,9 @@ async function runHttp(dependencies: Dependencies, watch: TaskWatchSetup | undef
   logger.info(`Motion MCP Server running on HTTP transport at ${host}:${port}`, {
     endpoint: '/mcp',
     signIn: signInModes || 'none (MCP_ALLOW_UNAUTHENTICATED)',
-    newTaskWatch: watch ? `on, state in ${watch.config.state.kind}` : 'off',
+    newTaskWatch: watch
+      ? `on, state in ${watch.config.state.kind}, callers: ${[watch.config.googleCaller ? 'google-oidc' : '', watch.config.secret ? 'static-secret' : ''].filter(Boolean).join(' and ')}`
+      : 'off',
   });
   if (auth.allowUnauthenticated) {
     logger.warn('MCP_ALLOW_UNAUTHENTICATED=true: anyone who can reach this port can use your Motion account');

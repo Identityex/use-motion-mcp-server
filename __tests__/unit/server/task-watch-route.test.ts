@@ -26,7 +26,7 @@ beforeAll(async () => {
       auth: loadHttpAuthConfig({ MCP_AUTH_TOKEN: STATIC_TOKEN }),
       createServer: () => createMcpServer({ controllers: {} } as unknown as Dependencies),
       taskWatch: {
-        secret: WATCH_SECRET,
+        authorize: async token => token === WATCH_SECRET,
         runCheck: async () => {
           checks += 1;
           return { firstCheck: false, newTaskCount: 2, skippedOwnTaskCount: 1, checkedAt: '2026-12-13T20:00:00.000Z' };
@@ -79,8 +79,28 @@ describe('POST /watch/new-tasks', () => {
 describe('loadTaskWatchConfig', () => {
   const secret = randomBytes(32).toString('hex');
 
-  it('is off when MOTION_WATCH_SECRET is unset', () => {
+  it('is off when no caller is configured', () => {
     expect(loadTaskWatchConfig({})).toBeUndefined();
+  });
+
+  it('accepts the scheduler service account instead of a secret, with an audience from the public URL', () => {
+    const config = loadTaskWatchConfig({
+      MOTION_WATCH_INVOKER: '1234567890',
+      MCP_PUBLIC_URL: 'https://motion-mcp-1.us-central1.run.app/',
+      MOTION_WATCH_ROUTINE_ID: ROUTINE_ID,
+      MOTION_WATCH_ROUTINE_TOKEN: 't',
+    });
+    expect(config?.secret).toBeUndefined();
+    expect(config?.googleCaller).toEqual({
+      invoker: '1234567890',
+      audience: 'https://motion-mcp-1.us-central1.run.app/watch/new-tasks',
+    });
+  });
+
+  it('needs an audience when only the scheduler service account is set', () => {
+    expect(() =>
+      loadTaskWatchConfig({ MOTION_WATCH_INVOKER: '1', MOTION_WATCH_ROUTINE_ID: ROUTINE_ID, MOTION_WATCH_ROUTINE_TOKEN: 't' })
+    ).toThrow('MOTION_WATCH_AUDIENCE');
   });
 
   it('needs the routine id and token once the secret is set', () => {

@@ -19,6 +19,7 @@ import { logger } from '../../services/utils/logger.js';
 import { HttpAuthConfig } from './auth-config.js';
 import { createOAuthProvider, OAuthProvider, OAuthResponse } from './oauth.js';
 import type { NewTaskWatchResult } from '../../app/task-watch/new-task-watch.js';
+import { TASK_WATCH_PATH } from './task-watch-config.js';
 import { safeEqual } from './token-signer.js';
 
 export interface HttpServerOptions {
@@ -31,8 +32,8 @@ export interface HttpServerOptions {
 }
 
 export interface TaskWatchRoute {
-  /** The bearer token Cloud Scheduler sends. Separate from the MCP tokens. */
-  readonly secret: string;
+  /** True when the caller's bearer token may run a check. Separate from the MCP tokens. */
+  readonly authorize: (bearerToken: string) => Promise<boolean>;
   readonly runCheck: () => Promise<NewTaskWatchResult>;
 }
 
@@ -40,7 +41,6 @@ export type RequestHandler = (req: http.IncomingMessage, res: http.ServerRespons
 
 const DEFAULT_MAX_BODY_BYTES = 1024 * 1024;
 const MCP_PATHS = new Set(['/mcp', '/']);
-const TASK_WATCH_PATH = '/watch/new-tasks';
 
 class BodyTooLargeError extends Error {}
 
@@ -199,7 +199,7 @@ export function createHttpRequestHandler(options: HttpServerOptions): RequestHan
 
   const handleTaskWatch = async (req: http.IncomingMessage, res: http.ServerResponse, watch: TaskWatchRoute) => {
     const match = /^Bearer\s+(\S+)\s*$/i.exec(req.headers.authorization ?? '');
-    if (!match?.[1] || !safeEqual(match[1], watch.secret)) {
+    if (!match?.[1] || !(await watch.authorize(match[1]))) {
       sendJson(res, 401, { error: 'unauthorized' });
       return;
     }
