@@ -9,6 +9,8 @@
 //    Storage bucket for the watermark. Without it the watermark goes in
 //    MOTION_WATCH_STATE_FILE (default .claude/motion/task-watch-state.json),
 //    which Cloud Run loses whenever an instance stops.
+// Tasks Claude creates through this server are recorded in the same place
+// (under task-watch/claude-created/ in the bucket) so the watch skips them.
 
 import { isRoutineId } from '../../services/task-watch/routine-notifier.js';
 
@@ -16,11 +18,17 @@ export type TaskWatchStateLocation =
   | { readonly kind: 'cloud-storage'; readonly bucket: string; readonly objectName: string }
   | { readonly kind: 'file'; readonly path: string };
 
+export type OwnTaskLedgerLocation =
+  | { readonly kind: 'cloud-storage'; readonly bucket: string; readonly prefix: string }
+  | { readonly kind: 'file'; readonly path: string };
+
 export interface TaskWatchConfig {
   readonly secret: string;
   readonly routineId: string;
   readonly routineToken: string;
   readonly state: TaskWatchStateLocation;
+  /** Where tasks Claude creates are recorded, beside the watermark. */
+  readonly ownTasks: OwnTaskLedgerLocation;
 }
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -32,6 +40,8 @@ const nonEmpty = (value: string | undefined): string | undefined => {
 
 export const DEFAULT_STATE_OBJECT = 'task-watch/state.json';
 export const DEFAULT_STATE_FILE = '.claude/motion/task-watch-state.json';
+export const OWN_TASKS_PREFIX = 'task-watch/claude-created/';
+export const DEFAULT_OWN_TASKS_FILE = '.claude/motion/task-watch-own-tasks.json';
 
 /** Returns undefined when the watch is off; throws when it is half set up. */
 export function loadTaskWatchConfig(env: Env = process.env): TaskWatchConfig | undefined {
@@ -55,5 +65,9 @@ export function loadTaskWatchConfig(env: Env = process.env): TaskWatchConfig | u
     ? { kind: 'cloud-storage', bucket, objectName: nonEmpty(env.MOTION_WATCH_STATE_OBJECT) ?? DEFAULT_STATE_OBJECT }
     : { kind: 'file', path: nonEmpty(env.MOTION_WATCH_STATE_FILE) ?? DEFAULT_STATE_FILE };
 
-  return { secret, routineId, routineToken, state };
+  const ownTasks: OwnTaskLedgerLocation = bucket
+    ? { kind: 'cloud-storage', bucket, prefix: OWN_TASKS_PREFIX }
+    : { kind: 'file', path: DEFAULT_OWN_TASKS_FILE };
+
+  return { secret, routineId, routineToken, state, ownTasks };
 }

@@ -29,7 +29,7 @@ beforeAll(async () => {
         secret: WATCH_SECRET,
         runCheck: async () => {
           checks += 1;
-          return { firstCheck: false, newTaskCount: 2, checkedAt: '2026-12-13T20:00:00.000Z' };
+          return { firstCheck: false, newTaskCount: 2, skippedOwnTaskCount: 1, checkedAt: '2026-12-13T20:00:00.000Z' };
         },
       },
     },
@@ -55,7 +55,12 @@ describe('POST /watch/new-tasks', () => {
     const before = checks;
     const response = await callWatch(WATCH_SECRET);
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ firstCheck: false, newTaskCount: 2, checkedAt: '2026-12-13T20:00:00.000Z' });
+    expect(await response.json()).toEqual({
+      firstCheck: false,
+      newTaskCount: 2,
+      skippedOwnTaskCount: 1,
+      checkedAt: '2026-12-13T20:00:00.000Z',
+    });
     expect(checks).toBe(before + 1);
   });
 
@@ -97,5 +102,15 @@ describe('loadTaskWatchConfig', () => {
       objectName: 'task-watch/state.json',
     });
     expect(loadTaskWatchConfig(env)?.state).toEqual({ kind: 'file', path: '.claude/motion/task-watch-state.json' });
+  });
+
+  it('records tasks Claude creates beside the watermark', () => {
+    const env = { MOTION_WATCH_SECRET: secret, MOTION_WATCH_ROUTINE_ID: ROUTINE_ID, MOTION_WATCH_ROUTINE_TOKEN: 't' };
+    expect(loadTaskWatchConfig({ ...env, MOTION_WATCH_STATE_BUCKET: 'motion-watch' })?.ownTasks).toEqual({
+      kind: 'cloud-storage',
+      bucket: 'motion-watch',
+      prefix: 'task-watch/claude-created/',
+    });
+    expect(loadTaskWatchConfig(env)?.ownTasks).toEqual({ kind: 'file', path: '.claude/motion/task-watch-own-tasks.json' });
   });
 });

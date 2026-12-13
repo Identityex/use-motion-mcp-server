@@ -6,9 +6,11 @@ import {
   formatNewTaskNotice,
   NewTaskNotice,
   runNewTaskWatch,
+  staleOwnTaskRecords,
   TaskWatchState,
 } from '../../../../src/app/task-watch/new-task-watch';
 import type { MotionTaskInfo } from '../../../../src/services/motion/api/types';
+import { createMemoryOwnTaskLedger } from '../../../../src/services/task-watch/own-task-ledger';
 import { createMemoryStateStore } from '../../../../src/services/task-watch/watch-state-stores';
 
 const minutes = (n: number) => n * 60 * 1000;
@@ -70,6 +72,11 @@ describe('findNewTasks', () => {
     expect(newTasks).toEqual([]);
   });
 
+  it('leaves out occurrences Motion generates for a recurring task', () => {
+    const { newTasks } = findNewTasks([task('weekly', ago(1), { parentRecurringTaskId: 'r1' })], lastCheck(5), NOW);
+    expect(newTasks).toEqual([]);
+  });
+
   it('remembers every task inside the overlap window for the next check', () => {
     const { nextState } = findNewTasks([task('a', ago(3)), task('b', ago(9)), task('c', ago(30))], lastCheck(5), NOW);
     expect(nextState.recentTaskIds).toEqual(['a', 'b']);
@@ -89,7 +96,7 @@ describe('runNewTaskWatch', () => {
       now: () => NOW,
     });
 
-    expect(result).toEqual({ firstCheck: false, newTaskCount: 1, checkedAt: NOW.toISOString() });
+    expect(result).toEqual({ firstCheck: false, newTaskCount: 1, skippedOwnTaskCount: 0, checkedAt: NOW.toISOString() });
     expect(sent).toHaveLength(1);
     expect(sent[0]!.since).toBe(ago(5));
     expect(sent[0]!.tasks[0]).toMatchObject({ id: 'a', name: 'Task a', projectName: 'Personal', workspaceName: 'My Tasks' });
@@ -123,6 +130,71 @@ describe('runNewTaskWatch', () => {
       })
     ).rejects.toThrow('rate limited');
     expect(store.current()).toEqual(previous);
+  });
+});
+
+describe('runNewTaskWatch with tasks Claude created', () => {
+  it('skips tasks Claude created and clears their records', async () => {
+    const ownTasks = createMemoryOwnTaskLedger();
+    await ownTasks.remember('mine');
+    const sent: string[][] = [];
+    const result = await runNewTaskWatch({
+      listTasks: async () => [task('mine', ago(1)), task('theirs', ago(2))],
+      store: createMemoryStateStore(lastCheck(5)),
+      notify: async tasks => {
+        sent.push(tasks.map(t => t.id));
+      },
+      ownTasks,
+      now: () => NOW,
+    });
+
+    expect(sent).toEqual([['theirs']]);
+    expect(result).toMatchObject({ newTaskCount: 1, skippedOwnTaskCount: 1 });
+    expect((await ownTasks.recall()).has('mine')).toBe(false);
+  });
+
+  it('does not wake anyone when every new task is Claude\'s own', async () => {
+    const ownTasks = createMemoryOwnTaskLedger();
+    await ownTasks.remember('mine');
+    let calls = 0;
+    await runNewTaskWatch({
+      listTasks: async () => [task('mine', ago(1))],
+      store: createMemoryStateStore(lastCheck(5)),
+      notify: async () => {
+        calls += 1;
+      },
+      ownTasks,
+      now: () => NOW,
+    });
+    expect(calls).toBe(0);
+  });
+
+  it('keeps records when the notifier fails, so the retry still skips them', async () => {
+    const ownTasks = createMemoryOwnTaskLedger();
+    await ownTasks.remember('mine');
+    await expect(
+      runNewTaskWatch({
+        listTasks: async () => [task('mine', ago(1)), task('theirs', ago(2))],
+        store: createMemoryStateStore(lastCheck(5)),
+        notify: async () => {
+          throw new Error('rate limited');
+        },
+        ownTasks,
+        now: () => NOW,
+      })
+    ).rejects.toThrow('rate limited');
+    expect((await ownTasks.recall()).has('mine')).toBe(true);
+  });
+});
+
+describe('staleOwnTaskRecords', () => {
+  it('drops skipped tasks and records older than a day', () => {
+    const records = new Map([
+      ['skipped', ago(1)],
+      ['old', ago(25 * 60)],
+      ['pending', ago(1)],
+    ]);
+    expect(staleOwnTaskRecords(records, ['skipped'], NOW).sort()).toEqual(['old', 'skipped']);
   });
 });
 

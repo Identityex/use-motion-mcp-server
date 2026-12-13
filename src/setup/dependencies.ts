@@ -42,6 +42,8 @@ export interface Config {
     readonly apiKey: string;
     readonly baseUrl?: string;
     readonly workspaceId?: string;
+    /** Called with each task id this server creates (used by the new task watch). */
+    readonly onTaskCreated?: (taskId: string) => Promise<void>;
   };
   readonly ai?: {
     readonly apiKey?: string;
@@ -95,6 +97,7 @@ export async function createDependencies(config: Config): Promise<Dependencies> 
     apiKey: config.motion.apiKey,
     baseUrl: config.motion.baseUrl,
     workspaceId: config.motion.workspaceId,
+    onTaskCreated: config.motion.onTaskCreated,
   });
   
   const storageService = createStorageService({
