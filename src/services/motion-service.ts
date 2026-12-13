@@ -2,6 +2,8 @@
 // Simplified service that directly uses the Motion API client
 
 import { createMotionClient, MotionClient } from './motion/client.js';
+import { reportingCreatedTasks, TaskCreatedListener } from './task-watch/own-task-ledger.js';
+import { logger } from './utils/logger.js';
 import { pageOfTasks, taskStatusCategory } from './motion/task-list.js';
 import {
   MotionProject,
@@ -20,6 +22,8 @@ export interface MotionServiceConfig {
   readonly baseUrl?: string;
   readonly workspaceId?: string;
   readonly isTeamAccount?: boolean;
+  /** Called with each task id this server creates (used by the new task watch). */
+  readonly onTaskCreated?: TaskCreatedListener;
 }
 
 export interface MotionService {
@@ -89,11 +93,19 @@ export interface MotionService {
 
 // Factory function for dependency injection (FRP pattern)
 export async function createMotionService(config: MotionServiceConfig): Promise<MotionService> {
-  const client = await createMotionClient({
+  const baseClient = await createMotionClient({
     apiKey: config.apiKey,
     baseUrl: config.baseUrl,
     isTeamAccount: config.isTeamAccount,
   });
+  // Every caller shares this client, so wrapping it here covers every way a task is created.
+  const client = config.onTaskCreated
+    ? reportingCreatedTasks(baseClient, config.onTaskCreated, error =>
+        logger.warn('Could not record a task created by this server', {
+          error: error instanceof Error ? error.message : String(error),
+        })
+      )
+    : baseClient;
   
   const defaultWorkspaceId = config.workspaceId;
 

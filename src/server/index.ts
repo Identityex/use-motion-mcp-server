@@ -7,14 +7,26 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { logger } from '../services/utils/logger.js';
 import { Config, createDependencies, Dependencies } from '../setup/dependencies.js';
 import { loadHttpAuthConfig } from './http/auth-config.js';
-import { startHttpServer } from './http/http-server.js';
+import { startHttpServer, TaskWatchRoute } from './http/http-server.js';
+import { loadTaskWatchConfig, TaskWatchConfig } from './http/task-watch-config.js';
+import { OwnTaskLedger, runNewTaskWatch } from '../app/task-watch/new-task-watch.js';
+import { createMotionApi } from '../services/motion/api/motion-api.js';
+import { createRoutineNotifier } from '../services/task-watch/routine-notifier.js';
+import {
+  createCloudStorageStateStore,
+  createFileStateStore,
+} from '../services/task-watch/watch-state-stores.js';
+import {
+  createCloudStorageOwnTaskLedger,
+  createFileOwnTaskLedger,
+} from '../services/task-watch/own-task-ledger.js';
 import { createMcpServer } from './mcp-server.js';
 
 // Load environment configuration
 import * as dotenv from 'dotenv';
 dotenv.config({ override: true });
 
-function loadConfig(): Config {
+function loadConfig(ownTasks?: OwnTaskLedger): Config {
   const apiKey = process.env.MOTION_API_KEY;
   const workspaceId = process.env.MOTION_WORKSPACE_ID;
   const baseUrl = process.env.MOTION_BASE_URL;
@@ -37,6 +49,7 @@ function loadConfig(): Config {
       apiKey,
       baseUrl,
       workspaceId,
+      onTaskCreated: ownTasks?.remember,
     },
     ai: {
       apiKey: process.env.AI_API_KEY,
@@ -51,14 +64,50 @@ async function runStdio(dependencies: Dependencies): Promise<void> {
   logger.info('Motion MCP Server running on stdio');
 }
 
-async function runHttp(dependencies: Dependencies): Promise<void> {
+function createOwnTaskLedger(config: TaskWatchConfig): OwnTaskLedger {
+  return config.ownTasks.kind === 'cloud-storage'
+    ? createCloudStorageOwnTaskLedger({ bucket: config.ownTasks.bucket, prefix: config.ownTasks.prefix })
+    : createFileOwnTaskLedger(config.ownTasks.path);
+}
+
+/** Connects the new task watch to Motion, its watermark store and the Claude routine it wakes. */
+function createTaskWatchRoute(
+  config: TaskWatchConfig,
+  dependencies: Dependencies,
+  ownTasks: OwnTaskLedger
+): TaskWatchRoute {
+  const api = createMotionApi(dependencies.services.motionService.client);
+  const store =
+    config.state.kind === 'cloud-storage'
+      ? createCloudStorageStateStore({ bucket: config.state.bucket, objectName: config.state.objectName })
+      : createFileStateStore(config.state.path);
+  const notify = createRoutineNotifier({ routineId: config.routineId, token: config.routineToken });
+  return {
+    secret: config.secret,
+    // No workspace filter: Motion then lists open tasks from every workspace the key can see.
+    runCheck: () => runNewTaskWatch({ listTasks: () => api.tasks.list({}), store, notify, ownTasks }),
+  };
+}
+
+interface TaskWatchSetup {
+  readonly config: TaskWatchConfig;
+  readonly ownTasks: OwnTaskLedger;
+}
+
+async function runHttp(dependencies: Dependencies, watch: TaskWatchSetup | undefined): Promise<void> {
   // Fail fast, before binding a port, if no authentication is configured.
   const auth = loadHttpAuthConfig();
   // MCP_PORT wins; otherwise use PORT, which Cloud Run sets for the container.
   const port = Number.parseInt(process.env.MCP_PORT || process.env.PORT || '4000', 10);
   const host = process.env.MCP_HOST || '0.0.0.0';
 
-  const httpServer = await startHttpServer({ auth, createServer: () => createMcpServer(dependencies) }, port, host);
+  const taskWatch = watch ? createTaskWatchRoute(watch.config, dependencies, watch.ownTasks) : undefined;
+
+  const httpServer = await startHttpServer(
+    { auth, createServer: () => createMcpServer(dependencies), taskWatch },
+    port,
+    host
+  );
 
   // Field names avoid words like "auth" and "token", which the logger redacts.
   const signInModes = [auth.oauth ? 'oauth-password' : '', auth.staticToken ? 'static-bearer' : '']
@@ -67,6 +116,7 @@ async function runHttp(dependencies: Dependencies): Promise<void> {
   logger.info(`Motion MCP Server running on HTTP transport at ${host}:${port}`, {
     endpoint: '/mcp',
     signIn: signInModes || 'none (MCP_ALLOW_UNAUTHENTICATED)',
+    newTaskWatch: watch ? `on, state in ${watch.config.state.kind}` : 'off',
   });
   if (auth.allowUnauthenticated) {
     logger.warn('MCP_ALLOW_UNAUTHENTICATED=true: anyone who can reach this port can use your Motion account');
@@ -88,12 +138,16 @@ async function main() {
   if (transportType !== 'stdio' && transportType !== 'http') {
     throw new Error(`MCP_TRANSPORT must be "stdio" or "http", got "${transportType}"`);
   }
+  let watch: TaskWatchSetup | undefined;
   if (transportType === 'http') {
-    // Check auth settings before touching the Motion API.
+    // Check auth and watch settings before touching the Motion API.
     loadHttpAuthConfig();
+    const watchConfig = loadTaskWatchConfig();
+    // The ledger goes into the Motion client too, so tasks Claude creates are recorded and skipped.
+    watch = watchConfig ? { config: watchConfig, ownTasks: createOwnTaskLedger(watchConfig) } : undefined;
   }
 
-  const config = loadConfig();
+  const config = loadConfig(watch?.ownTasks);
   const dependencies = await createDependencies(config);
   logger.info('Server initialized successfully', {
     hasMotionApiKey: !!config.motion.apiKey,
@@ -101,7 +155,7 @@ async function main() {
   });
 
   if (transportType === 'http') {
-    await runHttp(dependencies);
+    await runHttp(dependencies, watch);
   } else {
     await runStdio(dependencies);
   }
